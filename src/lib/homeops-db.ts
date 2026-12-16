@@ -272,7 +272,12 @@ export const homeopsDb = {
       return demoStore.getDashboard(runDate);
     }
 
-    await supabase.rpc('ensure_daily_task_runs', { p_run_date: runDate });
+    const ensureRes = await supabase.rpc('ensure_daily_task_runs', { p_run_date: runDate });
+    if (ensureRes.error) {
+      throw new Error(
+        `Supabase nicht erreichbar (${ensureRes.error.message}). Bitte VITE_SUPABASE_URL und Netzwerkverbindung prüfen.`
+      );
+    }
     await supabase.rpc('apply_overdue_penalties', { p_before_date: runDate });
 
     const weekStart = shiftIsoDate(runDate, -6);

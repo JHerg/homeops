@@ -264,14 +264,30 @@ export default function App() {
       ? (data?.profiles.find((p) => p.slug === activeTab) ?? null)
       : null;
 
+  const isLiveConfigured = homeopsDb.isLiveSupabase();
+  const statusPillClass =
+    data?.mode === 'supabase'
+      ? 'pill live'
+      : isLiveConfigured && error && !data
+        ? 'pill danger'
+        : 'pill warn';
+  const statusPillLabel =
+    data?.mode === 'supabase'
+      ? 'Supabase Live'
+      : isLiveConfigured
+        ? error && !data
+          ? 'Supabase-Fehler'
+          : 'Verbinde...'
+        : 'Demo-Modus';
+
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
             <h1>{data?.settings.household_name ?? 'HomeOps'}</h1>
-            <span className={data?.mode === 'supabase' ? 'pill live' : 'pill warn'}>
-              {data?.mode === 'supabase' ? 'Supabase Live' : 'Demo-Modus'}
+            <span className={statusPillClass}>
+              {statusPillLabel}
             </span>
           </div>
 
@@ -360,7 +376,19 @@ export default function App() {
         )}
 
         {!data ? (
-          <div className="card muted">Lade HomeOps Haushalts-Dashboard...</div>
+          error ? (
+            <div className="card">
+              <div style={{ fontWeight: 700, marginBottom: 6 }}>Verbindung zu Supabase fehlgeschlagen</div>
+              <div className="muted" style={{ marginBottom: 12 }}>
+                Prüfe bitte die hinterlegte Supabase-URL (`VITE_SUPABASE_URL`) und deine Internetverbindung.
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => void loadData()} disabled={loading}>
+                <RefreshCw size={13} /> Erneut versuchen
+              </button>
+            </div>
+          ) : (
+            <div className="card muted">Lade HomeOps Haushalts-Dashboard...</div>
+          )
         ) : (
           <>
             {activeTab === 'overview' && (

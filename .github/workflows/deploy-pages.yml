@@ -36,12 +36,54 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
 
+      - name: Verify Supabase environment variables & host reachability
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          node -e "
+            const url = (process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+            const key = (process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+            if (!url || !key) {
+              console.log('Warning: VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY is empty; building in Demo Mode.');
+              process.exit(0);
+            }
+            fetch(url + '/rest/v1/profiles?select=slug&limit=1', {
+              headers: { apikey: key, Authorization: 'Bearer ' + key }
+            }).then(async (res) => {
+              if (!res.ok) {
+                console.error('Supabase reachability check failed with HTTP', res.status);
+                process.exit(1);
+              }
+              console.log('Supabase Live connection verified (HTTP ' + res.status + ').');
+            }).catch((err) => {
+              console.error('Supabase host unreachable (check VITE_SUPABASE_URL for typos!):', err.cause?.code || err.message);
+              process.exit(1);
+            });
+          "
+
       - name: Build production bundle (App + kiosk.html)
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY }}
           VITE_DEFAULT_PARENT_PIN: ${{ secrets.VITE_DEFAULT_PARENT_PIN || vars.VITE_DEFAULT_PARENT_PIN }}
         run: npm run build
+
+      - name: Verify injected kiosk config (when Supabase is configured)
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const html = fs.readFileSync('dist/kiosk.html', 'utf8');
+            const hasUrl = Boolean((process.env.VITE_SUPABASE_URL || '').trim());
+            const injected = html.includes('window.HOMEOPS_KIOSK_CONFIG = window.HOMEOPS_KIOSK_CONFIG');
+            if (hasUrl && !injected) {
+              console.error('ERROR: dist/kiosk.html is missing injected HOMEOPS_KIOSK_CONFIG!');
+              process.exit(1);
+            }
+            console.log('dist/kiosk.html verified (Supabase config injected:', injected, ')');
+          "
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5

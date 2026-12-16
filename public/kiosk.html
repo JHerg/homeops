@@ -1365,10 +1365,6 @@
       function loadConfig() {
         var url = '';
         var key = '';
-        if (window.HOMEOPS_KIOSK_CONFIG) {
-          url = window.HOMEOPS_KIOSK_CONFIG.supabaseUrl || '';
-          key = window.HOMEOPS_KIOSK_CONFIG.supabaseAnonKey || '';
-        }
         var qUrl = getQueryParam('url');
         var qKey = getQueryParam('key');
         if (qUrl && qKey) {
@@ -1384,6 +1380,10 @@
             url = localStorage.getItem(LS_URL_KEY) || url;
             key = localStorage.getItem(LS_ANON_KEY) || key;
           } catch (e2) {}
+        }
+        if ((!url || !key) && window.HOMEOPS_KIOSK_CONFIG) {
+          url = url || window.HOMEOPS_KIOSK_CONFIG.supabaseUrl || '';
+          key = key || window.HOMEOPS_KIOSK_CONFIG.supabaseAnonKey || '';
         }
         try {
           state.nightMode = localStorage.getItem(LS_NIGHT_KEY) === '1';
@@ -1483,7 +1483,7 @@
             }
             callback(null, parsed);
           } else {
-            var msg = 'HTTP ' + xhr.status;
+            var msg = xhr.status === 0 ? 'Netzwerk-/DNS-Fehler (Host nicht erreichbar)' : ('HTTP ' + xhr.status);
             if (xhr.responseText) {
               try {
                 var errJson = JSON.parse(xhr.responseText);
@@ -1613,15 +1613,33 @@
         state.householdNote = 'Alle ziehen mit: Bonus-Börse-Aufgaben bringen Extra-Punkte & pushen das Familien-Wochenziel!';
       }
 
+      function showKioskSyncError(errMsg) {
+        setModePill('Sync-Fehler', 'is-error');
+        setSyncLabel('Fehler: ' + errMsg);
+        var pBar = byId('priority-bar');
+        if (pBar) {
+          pBar.innerHTML =
+            '<span class="prio-chip is-danger">Supabase-Verbindung fehlgeschlagen: ' +
+            escapeHtml(errMsg) +
+            ' – bitte URL in Setup oder GitHub-Secrets prüfen</span>';
+        }
+      }
+
       function fetchAllSupabaseData() {
         abortAllRequests();
         state.busy = true;
+        setModePill('Verbinde...', '');
         setSyncLabel('Sync...');
 
         var today = getTodayIsoDate();
         var weekStart = getShiftedIsoDate(-6);
 
-        supabaseRequest('POST', '/rest/v1/rpc/ensure_daily_task_runs', { p_run_date: today }, function () {
+        supabaseRequest('POST', '/rest/v1/rpc/ensure_daily_task_runs', { p_run_date: today }, function (rpcErr) {
+          if (rpcErr) {
+            state.busy = false;
+            showKioskSyncError(rpcErr);
+            return;
+          }
           var pending = 7;
           var firstErr = null;
           var temp = {};
@@ -1633,8 +1651,7 @@
             if (pending === 0) {
               state.busy = false;
               if (firstErr) {
-                setModePill('Sync-Fehler', 'is-error');
-                setSyncLabel('Fehler: ' + firstErr);
+                showKioskSyncError(firstErr);
                 return;
               }
               state.profiles = temp.profiles || [];
