@@ -1,0 +1,11 @@
+project_id = "homeops"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 1000
+
+[functions.sync-google-calendar]
+verify_jwt = false

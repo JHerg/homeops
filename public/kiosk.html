@@ -1,0 +1,2591 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="HomeOps Haushalt">
+  <title>HomeOps – Haushalts-Kiosk</title>
+  <style>
+    /* Streng Safari 12 / WebKit iOS 12.5.8 kompatibel:
+       - Kein flex gap (alle Abstaende per margin/padding)
+       - Keine modernen CSS-Funktionen (clamp/min/max/:has/backdrop-filter)
+       - Keine Dauer-Animationen (1 GB RAM schonend) */
+
+    * {
+      -webkit-box-sizing: border-box;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #0b1120;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.35;
+      overflow: hidden;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    /* Ruhiger Abend-/Nachtmodus */
+    body.night-mode {
+      background-color: #0b0a09;
+      color: #dfd7cc;
+    }
+
+    body.night-mode .kiosk-header {
+      background-color: #141210;
+      border-bottom-color: #2b2621;
+    }
+
+    body.night-mode .priority-bar {
+      background-color: #110f0d;
+      border-bottom-color: #2b2621;
+    }
+
+    body.night-mode .panel {
+      background-color: #161412;
+      border-color: #2c2722;
+    }
+
+    body.night-mode .panel-header {
+      background-color: #1c1916;
+      border-bottom-color: #2c2722;
+    }
+
+    body.night-mode .stat-box,
+    body.night-mode .task-card,
+    body.night-mode .pool-card,
+    body.night-mode .team-member-row,
+    body.night-mode .ms-card,
+    body.night-mode .week-cell,
+    body.night-mode .note-box {
+      background-color: #12100e;
+      border-color: #2c2722;
+    }
+
+    body.night-mode .subtask-btn {
+      background-color: #1c1916;
+      border-color: #342e28;
+      color: #dfd7cc;
+    }
+
+    body.night-mode .btn,
+    body.night-mode .claim-chip {
+      background-color: #1f1c18;
+      border-color: #3a332c;
+      color: #e7dfd5;
+    }
+
+    body.night-mode .btn-primary,
+    body.night-mode .mode-btn.is-active,
+    body.night-mode .btn-submit-all {
+      background-color: #8c5a2b;
+      border-color: #b5793e;
+      color: #fff7ed;
+    }
+
+    body.night-mode .view-switcher,
+    body.night-mode .progress-track {
+      background-color: #0e0c0b;
+      border-color: #2e2924;
+    }
+
+    body.night-mode .progress-fill {
+      background-color: #c28547;
+    }
+
+    body.night-mode .progress-fill.is-done {
+      background-color: #5c916c;
+    }
+
+    body.night-mode .escalation-banner,
+    body.night-mode .esc-row-card.is-triggered {
+      background-color: #2a1514;
+      border-color: #6b2d2b;
+      color: #e6bdb9;
+    }
+
+    body.night-mode .kiosk-toast {
+      background-color: #263329;
+      border-color: #5c916c;
+      color: #e7dfd5;
+    }
+
+    /* Gesamt-Layout */
+    .kiosk-shell {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: column;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Kopfzeile */
+    .kiosk-header {
+      height: 50px;
+      min-height: 50px;
+      background-color: #111a2e;
+      border-bottom: 1px solid #22304d;
+      padding: 0 12px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+    }
+
+    .header-left,
+    .header-center,
+    .header-right {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: 0.3px;
+      margin-right: 8px;
+    }
+
+    .mode-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      background-color: #1e293b;
+      color: #94a3b8;
+      border: 1px solid #334155;
+      margin-right: 8px;
+    }
+
+    .mode-pill.is-live {
+      background-color: #064e3b;
+      color: #6ee7b7;
+      border-color: #059669;
+    }
+
+    .mode-pill.is-error {
+      background-color: #7f1d1d;
+      color: #fecaca;
+      border-color: #dc2626;
+    }
+
+    .view-switcher {
+      display: -webkit-flex;
+      display: flex;
+      background-color: #0b1120;
+      border: 1px solid #253453;
+      border-radius: 7px;
+      padding: 2px;
+    }
+
+    .mode-btn {
+      border: 1px solid transparent;
+      background-color: transparent;
+      color: #94a3b8;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+      outline: none;
+      -webkit-appearance: none;
+    }
+
+    .mode-btn.is-active {
+      background-color: #1d4ed8;
+      border-color: #3b82f6;
+      color: #ffffff;
+    }
+
+    .clock-date {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-right: 7px;
+    }
+
+    .clock-time {
+      font-size: 18px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .sync-label {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-right: 6px;
+    }
+
+    .btn {
+      display: inline-block;
+      min-height: 34px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background-color: #1e293b;
+      color: #f1f5f9;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+      -webkit-appearance: none;
+    }
+
+    .btn:active {
+      background-color: #334155;
+    }
+
+    .btn-primary {
+      background-color: #0284c7;
+      border-color: #0ea5e9;
+      color: #ffffff;
+    }
+
+    .header-right .btn {
+      margin-left: 6px;
+    }
+
+    /* Prioritaeten-Leiste */
+    .priority-bar {
+      height: 35px;
+      min-height: 35px;
+      background-color: #0e1629;
+      border-bottom: 1px solid #1f2d47;
+      padding: 0 14px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+
+    .prio-item {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      white-space: nowrap;
+      overflow: hidden;
+      margin-right: 12px;
+    }
+
+    .prio-item-last {
+      margin-right: 0;
+    }
+
+    .prio-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 4px;
+      display: inline-block;
+      margin-right: 6px;
+      background-color: #10b981;
+    }
+
+    .prio-dot.is-warn { background-color: #f59e0b; }
+    .prio-dot.is-danger { background-color: #ef4444; }
+    .prio-dot.is-info { background-color: #38bdf8; }
+
+    .prio-key {
+      color: #94a3b8;
+      margin-right: 5px;
+      font-weight: 600;
+    }
+
+    .prio-val {
+      color: #f1f5f9;
+      font-weight: 700;
+    }
+
+    .prio-val.is-danger { color: #fca5a5; }
+    .prio-val.is-warn { color: #fde68a; }
+
+    /* Hauptbereich: 3 Spalten im Querformat */
+    .kiosk-main {
+      -webkit-flex: 1 1 auto;
+      flex: 1 1 auto;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: row;
+      flex-direction: row;
+      padding: 10px 12px 12px 12px;
+      overflow: hidden;
+    }
+
+    .col-child {
+      width: 34%;
+      height: 100%;
+      padding-right: 10px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: column;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .col-side {
+      width: 32%;
+      height: 100%;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: column;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .col-half {
+      width: 50%;
+      height: 100%;
+      padding-right: 10px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: column;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .col-half-last {
+      padding-right: 0;
+    }
+
+    /* Panels */
+    .panel {
+      background-color: #131d33;
+      border: 1px solid #22304d;
+      border-radius: 10px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: column;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-full {
+      height: 100%;
+    }
+
+    .panel-side-goal {
+      -webkit-flex: 0 0 auto;
+      flex: 0 0 auto;
+      margin-bottom: 8px;
+    }
+
+    .panel-side-pool {
+      -webkit-flex: 1 1 auto;
+      flex: 1 1 auto;
+      margin-bottom: 8px;
+      min-height: 0;
+    }
+
+    .panel-side-ms {
+      -webkit-flex: 0 0 auto;
+      flex: 0 0 auto;
+    }
+
+    .panel-header {
+      padding: 10px 12px;
+      border-bottom: 1px solid #22304d;
+      background-color: #16223b;
+    }
+
+    .panel-title-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      margin-bottom: 7px;
+    }
+
+    .child-name {
+      font-size: 18px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .child-age {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-left: 5px;
+      font-weight: 500;
+    }
+
+    .rank-pill {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      color: #a7f3d0;
+      background-color: #064e3b;
+      border: 1px solid #059669;
+      padding: 2px 6px;
+      border-radius: 10px;
+      margin-left: 6px;
+    }
+
+    .streak-pill {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fbbf24;
+      background-color: #2c2313;
+      border: 1px solid #785513;
+      padding: 2px 8px;
+      border-radius: 12px;
+    }
+
+    .stats-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: row;
+      flex-direction: row;
+    }
+
+    .stat-box {
+      -webkit-flex: 1 1 50%;
+      flex: 1 1 50%;
+      background-color: #0e1629;
+      border: 1px solid #22304d;
+      border-radius: 7px;
+      padding: 6px 9px;
+    }
+
+    .stat-box-first {
+      margin-right: 7px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      display: block;
+    }
+
+    .stat-value {
+      font-size: 16px;
+      font-weight: 700;
+      color: #f8fafc;
+      display: block;
+      margin-top: 1px;
+    }
+
+    .stat-value.is-negative,
+    .stat-value.is-locked { color: #f87171; }
+    .stat-value.is-positive { color: #34d399; }
+
+    .day-progress-wrap {
+      margin-top: 7px;
+    }
+
+    .day-progress-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 3px;
+    }
+
+    .day-progress-row strong {
+      color: #f1f5f9;
+    }
+
+    .escalation-banner {
+      margin: 8px 10px 0 10px;
+      padding: 7px 10px;
+      border-radius: 7px;
+      background-color: #3b1219;
+      border: 1px solid #991b1b;
+      color: #fecaca;
+      font-size: 12px;
+    }
+
+    .escalation-title {
+      font-weight: 700;
+      color: #fca5a5;
+      margin-bottom: 1px;
+    }
+
+    .panel-scroll {
+      -webkit-flex: 1 1 auto;
+      flex: 1 1 auto;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 9px 10px;
+    }
+
+    .task-card {
+      background-color: #0f182c;
+      border: 1px solid #243352;
+      border-radius: 8px;
+      padding: 9px 10px;
+      margin-bottom: 9px;
+    }
+
+    .task-card.status-pending {
+      border-color: #b45309;
+      background-color: #1c1914;
+    }
+
+    .task-card.status-approved {
+      border-color: #065f46;
+      background-color: #0d1f1c;
+    }
+
+    .task-card.status-rejected {
+      border-color: #b91c1c;
+      background-color: #211216;
+    }
+
+    .task-card.is-compact {
+      padding: 8px 10px;
+    }
+
+    .compact-toggle-btn {
+      width: 100%;
+      background-color: transparent;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      color: #a7f3d0;
+      text-align: left;
+      cursor: pointer;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+      outline: none;
+      -webkit-appearance: none;
+    }
+
+    .task-top {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: flex-start;
+      align-items: flex-start;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      margin-bottom: 5px;
+    }
+
+    .task-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-right: 8px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .badge-open { background-color: #1e293b; color: #cbd5e1; }
+    .badge-progress { background-color: #0c4a6e; color: #7dd3fc; }
+    .badge-pending { background-color: #78350f; color: #fde68a; }
+    .badge-approved { background-color: #065f46; color: #a7f3d0; }
+    .badge-rejected { background-color: #7f1d1d; color: #fecaca; }
+    .badge-pool { background-color: #064e3b; color: #6ee7b7; margin-left: 5px; }
+
+    .task-meta {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 6px;
+    }
+
+    .task-meta-sep {
+      margin: 0 5px;
+      color: #475569;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      background-color: #1e293b;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 7px;
+    }
+
+    .progress-fill {
+      height: 6px;
+      background-color: #38bdf8;
+    }
+
+    .progress-fill.is-done { background-color: #10b981; }
+    .progress-fill.is-pending { background-color: #f59e0b; }
+
+    .parent-comment {
+      font-size: 12px;
+      color: #fecaca;
+      background-color: #3b1219;
+      border-left: 3px solid #ef4444;
+      padding: 5px 8px;
+      margin-bottom: 7px;
+      border-radius: 0 4px 4px 0;
+    }
+
+    .subtask-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .subtask-item {
+      margin-bottom: 5px;
+    }
+
+    .subtask-btn {
+      width: 100%;
+      min-height: 38px;
+      padding: 6px 9px;
+      text-align: left;
+      background-color: #15213a;
+      border: 1px solid #263656;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-size: 13px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      cursor: pointer;
+      outline: none;
+      -webkit-appearance: none;
+    }
+
+    .subtask-btn:active {
+      background-color: #1e2f52;
+    }
+
+    .subtask-btn.is-checked {
+      background-color: #102527;
+      border-color: #0f5132;
+      color: #94a3b8;
+    }
+
+    .subtask-btn.is-disabled {
+      opacity: 0.7;
+    }
+
+    .checkbox-box {
+      width: 19px;
+      height: 19px;
+      min-width: 19px;
+      border-radius: 4px;
+      border: 2px solid #475569;
+      margin-right: 9px;
+      display: inline-block;
+      text-align: center;
+      line-height: 15px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffffff;
+      background-color: #0b1120;
+    }
+
+    .subtask-btn.is-checked .checkbox-box {
+      background-color: #10b981;
+      border-color: #10b981;
+    }
+
+    .subtask-text {
+      -webkit-flex: 1 1 auto;
+      flex: 1 1 auto;
+    }
+
+    .subtask-btn.is-checked .subtask-text {
+      text-decoration: line-through;
+    }
+
+    .task-actions-row {
+      margin-top: 7px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: flex-end;
+      justify-content: flex-end;
+    }
+
+    .btn-submit-all {
+      min-height: 34px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid #0ea5e9;
+      background-color: #0284c7;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      outline: none;
+      -webkit-appearance: none;
+    }
+
+    /* Rechte Spalte: Familien-Wochenziel, Bonus-Boerse, Spar-Meilensteine */
+    .side-section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin: 0;
+    }
+
+    .side-section-sub {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .goal-body {
+      padding: 9px 11px;
+    }
+
+    .goal-reward {
+      font-size: 12px;
+      font-weight: 700;
+      color: #fde68a;
+      margin-bottom: 6px;
+    }
+
+    .note-box {
+      background-color: #0e1629;
+      border: 1px solid #22304d;
+      border-left: 3px solid #38bdf8;
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 11px;
+      color: #cbd5e1;
+      margin-bottom: 7px;
+    }
+
+    .team-member-row {
+      background-color: #0e1629;
+      border: 1px solid #22304d;
+      border-radius: 6px;
+      padding: 5px 8px;
+      margin-bottom: 5px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      font-size: 11px;
+    }
+
+    .team-member-row-last {
+      margin-bottom: 0;
+    }
+
+    .pool-card {
+      background-color: #0f182c;
+      border: 1px solid #243352;
+      border-radius: 7px;
+      padding: 8px 9px;
+      margin-bottom: 8px;
+    }
+
+    .pool-title-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      -webkit-align-items: center;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    .pool-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .pool-meta {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 6px;
+    }
+
+    .claim-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+    }
+
+    .claim-chip {
+      min-height: 30px;
+      padding: 4px 8px;
+      border-radius: 5px;
+      border: 1px solid #334155;
+      background-color: #16223b;
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-right: 5px;
+      margin-bottom: 4px;
+      outline: none;
+      -webkit-appearance: none;
+    }
+
+    .claim-chip:active {
+      background-color: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+
+    .ms-compact-strip {
+      padding: 8px 11px 9px 11px;
+    }
+
+    .ms-compact-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #cbd5e1;
+      margin-bottom: 3px;
+    }
+
+    /* Wochen-Plan & Praemien */
+    .kiosk-week-view {
+      width: 100%;
+      height: 100%;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .week-panel {
+      margin-bottom: 10px;
+    }
+
+    .week-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: row;
+      flex-direction: row;
+      padding: 9px;
+    }
+
+    .week-cell {
+      -webkit-flex: 1 1 14.28%;
+      flex: 1 1 14.28%;
+      background-color: #0e1629;
+      border: 1px solid #22304d;
+      border-radius: 7px;
+      padding: 6px;
+      margin-right: 6px;
+      min-height: 100px;
+    }
+
+    .week-cell-last {
+      margin-right: 0;
+    }
+
+    .week-cell.is-today {
+      border-color: #38bdf8;
+      background-color: #162542;
+    }
+
+    .week-day-head {
+      font-size: 11px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-bottom: 5px;
+    }
+
+    .week-chip {
+      background-color: #16223b;
+      border: 1px solid #283a5e;
+      border-radius: 5px;
+      padding: 4px 5px;
+      margin-bottom: 4px;
+      font-size: 11px;
+    }
+
+    .week-chip-sub {
+      color: #94a3b8;
+      font-size: 10px;
+      margin-top: 1px;
+    }
+
+    .ms-card {
+      background-color: #0e1629;
+      border: 1px solid #22304d;
+      border-radius: 7px;
+      padding: 7px 9px;
+      margin-bottom: 7px;
+    }
+
+    .ms-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+
+    .ms-name { font-weight: 700; color: #f8fafc; }
+    .ms-target { color: #94a3b8; font-size: 11px; }
+
+    .esc-row-card {
+      background-color: #0e1629;
+      border: 1px solid #22304d;
+      border-radius: 7px;
+      padding: 8px 10px;
+      margin-bottom: 7px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+    }
+
+    .esc-row-card.is-triggered {
+      background-color: #3b1219;
+      border-color: #991b1b;
+    }
+
+    .empty-note {
+      font-size: 13px;
+      color: #64748b;
+      padding: 12px 4px;
+      text-align: center;
+    }
+
+    /* Toast */
+    .kiosk-toast {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      margin-left: -190px;
+      width: 380px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background-color: #064e3b;
+      border: 1px solid #10b981;
+      color: #ecfdf5;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      display: none;
+      z-index: 90;
+    }
+
+    .kiosk-toast.is-visible { display: block; }
+    .kiosk-toast.is-error {
+      background-color: #7f1d1d;
+      border-color: #ef4444;
+      color: #fef2f2;
+    }
+
+    /* Setup Modal */
+    .modal-backdrop {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: rgba(5, 10, 20, 0.85);
+      display: none;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: center;
+      justify-content: center;
+      z-index: 100;
+    }
+
+    .modal-backdrop.is-open {
+      display: -webkit-flex;
+      display: flex;
+    }
+
+    .modal-card {
+      width: 460px;
+      max-width: 92%;
+      background-color: #131d33;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 18px;
+    }
+
+    .modal-title { font-size: 17px; font-weight: 700; color: #f8fafc; margin: 0 0 8px 0; }
+    .modal-desc { font-size: 12px; color: #94a3b8; margin: 0 0 14px 0; }
+    .field-label { display: block; font-size: 12px; font-weight: 600; color: #cbd5e1; margin-bottom: 4px; }
+    .field-input {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background-color: #0b1120;
+      color: #f8fafc;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+    .modal-actions {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: flex-end;
+      justify-content: flex-end;
+      margin-top: 6px;
+    }
+    .modal-actions .btn { margin-left: 8px; }
+
+    @media (max-width: 820px) {
+      html, body { overflow: auto; }
+      .kiosk-shell { height: auto; min-height: 100%; }
+      .kiosk-main {
+        -webkit-flex-direction: column;
+        flex-direction: column;
+        overflow: visible;
+      }
+      .col-child, .col-side, .col-half {
+        width: 100%;
+        height: auto;
+        padding-right: 0;
+        margin-bottom: 12px;
+      }
+      .priority-bar {
+        height: auto;
+        padding: 6px 12px;
+        -webkit-flex-wrap: wrap;
+        flex-wrap: wrap;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="kiosk-shell">
+    <div class="kiosk-header">
+      <div class="header-left">
+        <span class="brand-title">HomeOps</span>
+        <span id="mode-pill" class="mode-pill">Demo</span>
+        <div class="view-switcher">
+          <button type="button" id="btn-view-focus" class="mode-btn is-active">Tages-Fokus</button>
+          <button type="button" id="btn-view-parents" class="mode-btn">Eltern &amp; Team</button>
+          <button type="button" id="btn-view-week" class="mode-btn">Wochen-Plan</button>
+          <button type="button" id="btn-view-rewards" class="mode-btn">Prämien</button>
+        </div>
+      </div>
+      <div class="header-center">
+        <span id="clock-date" class="clock-date">--</span>
+        <span id="clock-time" class="clock-time">--:--</span>
+      </div>
+      <div class="header-right">
+        <span id="sync-label" class="sync-label">Lade...</span>
+        <button type="button" id="btn-night" class="btn">Abend</button>
+        <button type="button" id="btn-refresh" class="btn btn-primary">Sync</button>
+        <button type="button" id="btn-setup" class="btn">Setup</button>
+      </div>
+    </div>
+
+    <div id="priority-bar" class="priority-bar">
+      <div class="prio-item"><span class="prio-dot"></span><span class="prio-val">Lade Haushalts-Status...</span></div>
+    </div>
+
+    <!-- ANSICHT 1: TAGES-FOKUS (Helene | Jacob | Teamziel + Bonus-Boerse + Meilensteine) -->
+    <div id="kiosk-main" class="kiosk-main">
+      <div id="col-helene" class="col-child">
+        <div class="panel panel-full"><div class="empty-note">Lade Helene...</div></div>
+      </div>
+
+      <div id="col-jacob" class="col-child">
+        <div class="panel panel-full"><div class="empty-note">Lade Jacob...</div></div>
+      </div>
+
+      <div class="col-side">
+        <div class="panel panel-side-goal">
+          <div class="panel-header">
+            <div class="panel-title-row" style="margin-bottom: 0;">
+              <h2 class="side-section-title">Familien-Wochenziel</h2>
+              <span id="goal-pct" class="side-section-sub">0%</span>
+            </div>
+          </div>
+          <div id="goal-body" class="goal-body"></div>
+        </div>
+
+        <div class="panel panel-side-pool">
+          <div class="panel-header">
+            <div class="panel-title-row" style="margin-bottom: 0;">
+              <h2 class="side-section-title">Bonus-Börse (Freie Aufgaben)</h2>
+              <span id="pool-count" class="side-section-sub">0 frei</span>
+            </div>
+          </div>
+          <div id="pool-body" class="panel-scroll"></div>
+        </div>
+
+        <div class="panel panel-side-ms">
+          <div class="panel-header">
+            <div class="panel-title-row" style="margin-bottom: 0;">
+              <h2 class="side-section-title">Spar-Meilensteine</h2>
+              <span class="side-section-sub">20 · 35 · 50 · 100</span>
+            </div>
+          </div>
+          <div id="milestones-compact" class="ms-compact-strip"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ANSICHT 2: ELTERN & TEAM (Mama | Papa Aufgaben direkt abhaken) -->
+    <div id="kiosk-parents" class="kiosk-main" style="display: none;">
+      <div id="col-mama" class="col-half"></div>
+      <div id="col-papa" class="col-half col-half-last"></div>
+    </div>
+
+    <!-- ANSICHT 3: WOCHEN-PLAN (ALLE FAMILIENMITGLIEDER) -->
+    <div id="kiosk-week" class="kiosk-main" style="display: none;">
+      <div id="week-content" class="kiosk-week-view"></div>
+    </div>
+
+    <!-- ANSICHT 4: PRAEMIEN & ESKALATIONEN -->
+    <div id="kiosk-rewards" class="kiosk-main" style="display: none;">
+      <div id="rewards-content" style="width:100%;height:100%;display:-webkit-flex;display:flex;"></div>
+    </div>
+  </div>
+
+  <div id="kiosk-toast" class="kiosk-toast"></div>
+
+  <!-- Supabase Kiosk Setup Dialog -->
+  <div id="setup-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 class="modal-title">HomeOps Kiosk – Supabase Verbindung</h3>
+      <p class="modal-desc">
+        Projekt-URL und Anon-Key werden lokal auf diesem iPad gespeichert.
+        Leer lassen fuer den Demo-Modus.
+      </p>
+      <label class="field-label" for="input-supa-url">Supabase URL</label>
+      <input id="input-supa-url" class="field-input" type="text" placeholder="https://xxxx.supabase.co">
+      <label class="field-label" for="input-supa-key">Supabase Anon Key</label>
+      <input id="input-supa-key" class="field-input" type="text" placeholder="eyJhbGciOi...">
+      <div class="modal-actions">
+        <button type="button" id="btn-setup-cancel" class="btn">Abbrechen</button>
+        <button type="button" id="btn-setup-clear" class="btn">Demo-Modus</button>
+        <button type="button" id="btn-setup-save" class="btn btn-primary">Speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* Streng ES5 (iOS 12.5.8 / Safari 12 kompatibel):
+       Nur var & function, kein fetch/Promise/async/await, nur XMLHttpRequest. */
+    (function () {
+      'use strict';
+
+      var POLL_INTERVAL_MS = 120000;
+      var CLOCK_INTERVAL_MS = 30000;
+      var LS_URL_KEY = 'homeops_kiosk_supabase_url';
+      var LS_ANON_KEY = 'homeops_kiosk_supabase_key';
+      var LS_NIGHT_KEY = 'homeops_kiosk_night_mode';
+
+      var state = {
+        mode: 'demo',
+        viewMode: 'focus', // 'focus' | 'parents' | 'week' | 'rewards'
+        nightMode: false,
+        supabaseUrl: '',
+        supabaseKey: '',
+        busy: false,
+        savingRunId: null,
+        currentRunDate: '',
+        expandedApproved: {},
+        profiles: [],
+        tasks: [],
+        subtasks: [],
+        taskRuns: [],
+        weeklyRuns: [],
+        escalationRules: [],
+        milestones: [],
+        weeklyGoalPoints: 120,
+        weeklyGoalReward: 'Gemeinsamer Pizza- & Spieleabend am Wochenende',
+        householdNote: ''
+      };
+
+      var toastTimer = null;
+      var activeRequests = [];
+      var lastRenderSigs = {
+        priority: '',
+        helene: '',
+        jacob: '',
+        mama: '',
+        papa: '',
+        goal: '',
+        pool: '',
+        milestones: '',
+        week: '',
+        rewards: ''
+      };
+
+      function byId(id) { return document.getElementById(id); }
+
+      function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+      function getTodayIsoDate() {
+        var d = new Date();
+        return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+      }
+
+      function getShiftedIsoDate(deltaDays) {
+        var d = new Date();
+        d.setDate(d.getDate() + deltaDays);
+        return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+      }
+
+      function getTodayIsoWeekday() {
+        var day = new Date().getDay();
+        return day === 0 ? 7 : day;
+      }
+
+      function arrayContains(arr, val) {
+        if (!arr || !arr.length) return false;
+        var i;
+        for (i = 0; i < arr.length; i++) {
+          if (arr[i] === val) return true;
+        }
+        return false;
+      }
+
+      function getQueryParam(name) {
+        var search = window.location.search || '';
+        if (search.charAt(0) === '?') search = search.substring(1);
+        if (!search) return '';
+        var pairs = search.split('&');
+        var i, kv;
+        for (i = 0; i < pairs.length; i++) {
+          kv = pairs[i].split('=');
+          if (decodeURIComponent(kv[0]) === name) {
+            return kv.length > 1 ? decodeURIComponent(kv[1].replace(/\+/g, ' ')) : '';
+          }
+        }
+        return '';
+      }
+
+      function formatClockTime(dateObj) {
+        return pad2(dateObj.getHours()) + ':' + pad2(dateObj.getMinutes());
+      }
+
+      function formatGermanDate(dateObj) {
+        var days = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+        return days[dateObj.getDay()] + ', ' + pad2(dateObj.getDate()) + '.' + pad2(dateObj.getMonth() + 1) + '.' + dateObj.getFullYear();
+      }
+
+      function getRankTitle(profile) {
+        var pts = profile.savings_points_balance > 0 ? profile.savings_points_balance : 0;
+        var score = pts + ((profile.best_streak || 0) * 5) + ((profile.current_streak || 0) * 4);
+        if (score >= 120) return 'Team-MVP';
+        if (score >= 70) return 'Haushalts-Profi';
+        if (score >= 30) return 'Zuverlässig';
+        return 'Starter';
+      }
+
+      function applyNightMode() {
+        var btn = byId('btn-night');
+        if (state.nightMode) {
+          document.body.className = 'night-mode';
+          if (btn) btn.textContent = 'Tag';
+        } else {
+          document.body.className = '';
+          if (btn) btn.textContent = 'Abend';
+        }
+      }
+
+      function applyViewMode() {
+        var views = ['kiosk-main', 'kiosk-parents', 'kiosk-week', 'kiosk-rewards'];
+        var btns = ['btn-view-focus', 'btn-view-parents', 'btn-view-week', 'btn-view-rewards'];
+        var i, el, b;
+        for (i = 0; i < views.length; i++) {
+          el = byId(views[i]);
+          if (el) el.style.display = 'none';
+        }
+        for (i = 0; i < btns.length; i++) {
+          b = byId(btns[i]);
+          if (b) b.className = 'mode-btn';
+        }
+
+        if (state.viewMode === 'parents') {
+          el = byId('kiosk-parents');
+          b = byId('btn-view-parents');
+          if (el) { el.style.display = '-webkit-flex'; el.style.display = 'flex'; }
+          if (b) b.className = 'mode-btn is-active';
+          renderParentColumns();
+        } else if (state.viewMode === 'week') {
+          el = byId('kiosk-week');
+          b = byId('btn-view-week');
+          if (el) { el.style.display = '-webkit-flex'; el.style.display = 'flex'; }
+          if (b) b.className = 'mode-btn is-active';
+          renderWeekRadar();
+        } else if (state.viewMode === 'rewards') {
+          el = byId('kiosk-rewards');
+          b = byId('btn-view-rewards');
+          if (el) { el.style.display = '-webkit-flex'; el.style.display = 'flex'; }
+          if (b) b.className = 'mode-btn is-active';
+          renderRewardsView();
+        } else {
+          el = byId('kiosk-main');
+          b = byId('btn-view-focus');
+          if (el) { el.style.display = '-webkit-flex'; el.style.display = 'flex'; }
+          if (b) b.className = 'mode-btn is-active';
+        }
+      }
+
+      function loadConfig() {
+        var url = '';
+        var key = '';
+        if (window.HOMEOPS_KIOSK_CONFIG) {
+          url = window.HOMEOPS_KIOSK_CONFIG.supabaseUrl || '';
+          key = window.HOMEOPS_KIOSK_CONFIG.supabaseAnonKey || '';
+        }
+        var qUrl = getQueryParam('url');
+        var qKey = getQueryParam('key');
+        if (qUrl && qKey) {
+          url = qUrl;
+          key = qKey;
+          try {
+            localStorage.setItem(LS_URL_KEY, url);
+            localStorage.setItem(LS_ANON_KEY, key);
+          } catch (e) {}
+        }
+        if (!url || !key) {
+          try {
+            url = localStorage.getItem(LS_URL_KEY) || url;
+            key = localStorage.getItem(LS_ANON_KEY) || key;
+          } catch (e2) {}
+        }
+        try {
+          state.nightMode = localStorage.getItem(LS_NIGHT_KEY) === '1';
+        } catch (e3) {}
+        url = url.replace(/\/+$/, '');
+        state.supabaseUrl = url;
+        state.supabaseKey = key;
+        state.mode = (url && key) ? 'supabase' : 'demo';
+      }
+
+      function setModePill(text, cls) {
+        var el = byId('mode-pill');
+        if (!el) return;
+        el.textContent = text;
+        el.className = 'mode-pill' + (cls ? ' ' + cls : '');
+      }
+
+      function setSyncLabel(text) {
+        var el = byId('sync-label');
+        if (el) el.textContent = text;
+      }
+
+      function showToast(text, isError) {
+        var el = byId('kiosk-toast');
+        if (!el) return;
+        if (toastTimer) {
+          window.clearTimeout(toastTimer);
+          toastTimer = null;
+        }
+        el.textContent = text;
+        el.className = 'kiosk-toast is-visible' + (isError ? ' is-error' : '');
+        toastTimer = window.setTimeout(function () {
+          el.className = 'kiosk-toast';
+          toastTimer = null;
+        }, 3200);
+      }
+
+      function checkDateRollover() {
+        var today = getTodayIsoDate();
+        if (state.currentRunDate && state.currentRunDate !== today) {
+          state.currentRunDate = today;
+          state.expandedApproved = {};
+          if (state.mode === 'demo') {
+            initDemoData();
+            renderAll(true);
+          } else {
+            fetchAllSupabaseData();
+          }
+          showToast('Neuer Tag erkannt – Haushaltsaufgaben aktualisiert.', false);
+          return true;
+        }
+        state.currentRunDate = today;
+        return false;
+      }
+
+      function abortAllRequests() {
+        var i, req;
+        for (i = 0; i < activeRequests.length; i++) {
+          req = activeRequests[i];
+          try {
+            req.onreadystatechange = null;
+            req.ontimeout = null;
+            req.abort();
+          } catch (e) {}
+        }
+        activeRequests = [];
+      }
+
+      function supabaseRequest(method, path, bodyObj, callback) {
+        var xhr = new XMLHttpRequest();
+        var fullUrl = state.supabaseUrl + path;
+        activeRequests.push(xhr);
+
+        xhr.open(method, fullUrl, true);
+        xhr.timeout = 15000;
+        xhr.setRequestHeader('apikey', state.supabaseKey);
+        xhr.setRequestHeader('Authorization', 'Bearer ' + state.supabaseKey);
+        xhr.setRequestHeader('Accept', 'application/json');
+        if (bodyObj !== null && bodyObj !== undefined) {
+          xhr.setRequestHeader('Content-Type', 'application/json');
+        }
+
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState !== 4) return;
+          xhr.onreadystatechange = null;
+          xhr.ontimeout = null;
+
+          if (xhr.status >= 200 && xhr.status < 300) {
+            var parsed = null;
+            if (xhr.responseText) {
+              try {
+                parsed = JSON.parse(xhr.responseText);
+              } catch (parseErr) {
+                callback('Ungueltige JSON-Antwort', null);
+                return;
+              }
+            }
+            callback(null, parsed);
+          } else {
+            var msg = 'HTTP ' + xhr.status;
+            if (xhr.responseText) {
+              try {
+                var errJson = JSON.parse(xhr.responseText);
+                if (errJson && errJson.message) msg = errJson.message;
+              } catch (e) {}
+            }
+            callback(msg, null);
+          }
+        };
+
+        xhr.ontimeout = function () {
+          xhr.onreadystatechange = null;
+          xhr.ontimeout = null;
+          callback('Timeout', null);
+        };
+
+        try {
+          if (bodyObj !== null && bodyObj !== undefined) {
+            xhr.send(JSON.stringify(bodyObj));
+          } else {
+            xhr.send();
+          }
+        } catch (sendErr) {
+          callback('Netzwerkfehler', null);
+        }
+      }
+
+      function initDemoData() {
+        var today = getTodayIsoDate();
+        state.profiles = [
+          { id: 'p-helene', slug: 'helene', display_name: 'Helene', role: 'child', age: 15, accent_color: '#38bdf8', gaming_minutes_balance: 45, savings_points_balance: 28, current_streak: 4, best_streak: 9 },
+          { id: 'p-jacob',  slug: 'jacob',  display_name: 'Jacob',  role: 'child', age: 12, accent_color: '#34d399', gaming_minutes_balance: 30, savings_points_balance: -12, current_streak: 0, best_streak: 6 },
+          { id: 'p-mama',   slug: 'mama',   display_name: 'Mama',   role: 'parent', age: null, accent_color: '#a78bfa', gaming_minutes_balance: 0, savings_points_balance: 36, current_streak: 5, best_streak: 12 },
+          { id: 'p-papa',   slug: 'papa',   display_name: 'Papa',   role: 'parent', age: null, accent_color: '#f59e0b', gaming_minutes_balance: 0, savings_points_balance: 32, current_streak: 4, best_streak: 10 }
+        ];
+
+        state.tasks = [
+          { id: 't-h1', profile_id: 'p-helene', title: 'Küche & Spülmaschine', approval_mode: 'parent_approval', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 20, reward_savings_points: 5, penalty_points: 5 },
+          { id: 't-h2', profile_id: 'p-helene', title: 'Zimmer-Check', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 15, reward_savings_points: 4, penalty_points: 4 },
+          { id: 't-h3', profile_id: 'p-helene', title: 'Wäsche & Ordnung Flur', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 15, reward_savings_points: 4, penalty_points: 4 },
+          { id: 't-j1', profile_id: 'p-jacob',  title: 'Müll & Altpapier', approval_mode: 'parent_approval', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 20, reward_savings_points: 5, penalty_points: 5 },
+          { id: 't-j2', profile_id: 'p-jacob',  title: 'Zimmer-Basischeck', approval_mode: 'parent_approval', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 15, reward_savings_points: 4, penalty_points: 5 },
+          { id: 't-j3', profile_id: 'p-jacob',  title: 'Esstisch & Wohnzimmer', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 15, reward_savings_points: 4, penalty_points: 4 },
+          { id: 't-m1', profile_id: 'p-mama',   title: 'Wäsche waschen & aufhängen', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 0, reward_savings_points: 6, penalty_points: 0 },
+          { id: 't-m2', profile_id: 'p-mama',   title: 'Einkauf & Vorrats-Check', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 0, reward_savings_points: 5, penalty_points: 0 },
+          { id: 't-p1', profile_id: 'p-papa',   title: 'Kochen & Küche abends klar', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 0, reward_savings_points: 6, penalty_points: 0 },
+          { id: 't-p2', profile_id: 'p-papa',   title: 'Bad & Handtücher-Check', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 0, reward_savings_points: 5, penalty_points: 0 },
+          { id: 't-pool1', profile_id: null, title: 'Flur & Wohnzimmer saugen', approval_mode: 'parent_approval', due_weekdays: [], reward_gaming_minutes: 20, reward_savings_points: 8, penalty_points: 0 },
+          { id: 't-pool2', profile_id: null, title: 'Altglas & Pfand sortieren', approval_mode: 'trust_auto', due_weekdays: [], reward_gaming_minutes: 15, reward_savings_points: 6, penalty_points: 0 },
+          { id: 't-pool3', profile_id: null, title: 'Einkäufe komplett einräumen', approval_mode: 'trust_auto', due_weekdays: [], reward_gaming_minutes: 10, reward_savings_points: 5, penalty_points: 0 }
+        ];
+
+        state.subtasks = [
+          { id: 's-h1-1', task_id: 't-h1', title: 'Spülmaschine komplett ausräumen' },
+          { id: 's-h1-2', task_id: 't-h1', title: 'Neues Geschirr einräumen' },
+          { id: 's-h1-3', task_id: 't-h1', title: 'Arbeitsfläche & Spüle abwischen' },
+          { id: 's-h2-1', task_id: 't-h2', title: 'Schmutzwäsche in den Korb' },
+          { id: 's-h2-2', task_id: 't-h2', title: 'Schreibtisch ordentlich & lüften' },
+          { id: 's-h3-1', task_id: 't-h3', title: 'Schuhe & Jacken im Flur ordentlich' },
+          { id: 's-h3-2', task_id: 't-h3', title: 'Eigene Wäsche in den Schrank' },
+          { id: 's-j1-1', task_id: 't-j1', title: 'Küchenmüll rausbringen' },
+          { id: 's-j1-2', task_id: 't-j1', title: 'Neuen Müllbeutel einsetzen' },
+          { id: 's-j1-3', task_id: 't-j1', title: 'Altpapier in die blaue Tonne' },
+          { id: 's-j2-1', task_id: 't-j2', title: 'Boden & Schreibtisch frei' },
+          { id: 's-j2-2', task_id: 't-j2', title: 'Kleidung wegräumen' },
+          { id: 's-j3-1', task_id: 't-j3', title: 'Esstisch abräumen & abwischen' },
+          { id: 's-j3-2', task_id: 't-j3', title: 'Wohnzimmer kurz aufräumen' },
+          { id: 's-m1-1', task_id: 't-m1', title: 'Maschine beladen & starten' },
+          { id: 's-m1-2', task_id: 't-m1', title: 'Wäsche aufhängen / zusammenlegen' },
+          { id: 's-m2-1', task_id: 't-m2', title: 'Einkaufsliste aktualisieren' },
+          { id: 's-m2-2', task_id: 't-m2', title: 'Einkäufe verräumen' },
+          { id: 's-p1-1', task_id: 't-p1', title: 'Abendessen zubereiten' },
+          { id: 's-p1-2', task_id: 't-p1', title: 'Herd & Töpfe direkt klar Schiff' },
+          { id: 's-p2-1', task_id: 't-p2', title: 'Waschbecken & Spiegel wischen' },
+          { id: 's-p2-2', task_id: 't-p2', title: 'Frische Handtücher aufhängen' },
+          { id: 's-pl1-1', task_id: 't-pool1', title: 'Boden freiräumen' },
+          { id: 's-pl1-2', task_id: 't-pool1', title: 'Flur & Wohnzimmer gründlich saugen' },
+          { id: 's-pl2-1', task_id: 't-pool2', title: 'Pfand sortieren & in Kiste' },
+          { id: 's-pl2-2', task_id: 't-pool2', title: 'Altglas nach Farbe in Tasche' },
+          { id: 's-pl3-1', task_id: 't-pool3', title: 'Kühlware in den Kühlschrank' },
+          { id: 's-pl3-2', task_id: 't-pool3', title: 'Restliche Vorräte einsortieren' }
+        ];
+
+        state.taskRuns = [
+          { id: 'r-h1', task_id: 't-h1', profile_id: 'p-helene', run_date: today, status: 'pending_approval', completed_subtask_ids: ['s-h1-1', 's-h1-2', 's-h1-3'], parent_comment: null, reward_granted: false },
+          { id: 'r-h2', task_id: 't-h2', profile_id: 'p-helene', run_date: today, status: 'in_progress', completed_subtask_ids: ['s-h2-1'], parent_comment: null, reward_granted: false },
+          { id: 'r-h3', task_id: 't-h3', profile_id: 'p-helene', run_date: today, status: 'open', completed_subtask_ids: [], parent_comment: null, reward_granted: false },
+          { id: 'r-j1', task_id: 't-j1', profile_id: 'p-jacob',  run_date: today, status: 'in_progress', completed_subtask_ids: ['s-j1-1'], parent_comment: null, reward_granted: false },
+          { id: 'r-j2', task_id: 't-j2', profile_id: 'p-jacob',  run_date: today, status: 'open', completed_subtask_ids: [], parent_comment: null, reward_granted: false },
+          { id: 'r-j3', task_id: 't-j3', profile_id: 'p-jacob',  run_date: today, status: 'open', completed_subtask_ids: [], parent_comment: null, reward_granted: false },
+          { id: 'r-m1', task_id: 't-m1', profile_id: 'p-mama',   run_date: today, status: 'approved', completed_subtask_ids: ['s-m1-1', 's-m1-2'], parent_comment: null, reward_granted: true },
+          { id: 'r-m2', task_id: 't-m2', profile_id: 'p-mama',   run_date: today, status: 'open', completed_subtask_ids: [], parent_comment: null, reward_granted: false },
+          { id: 'r-p1', task_id: 't-p1', profile_id: 'p-papa',   run_date: today, status: 'in_progress', completed_subtask_ids: ['s-p1-1'], parent_comment: null, reward_granted: false },
+          { id: 'r-p2', task_id: 't-p2', profile_id: 'p-papa',   run_date: today, status: 'open', completed_subtask_ids: [], parent_comment: null, reward_granted: false }
+        ];
+
+        // Demo-Wochendurchlaeufe fuer realistisches Familien-Wochenziel
+        state.weeklyRuns = [];
+        var o, dStr;
+        for (o = -4; o <= -1; o++) {
+          dStr = getShiftedIsoDate(o);
+          state.weeklyRuns.push({ id: 'w-h-' + o, task_id: 't-h1', profile_id: 'p-helene', run_date: dStr, status: 'approved', completed_subtask_ids: [] });
+          state.weeklyRuns.push({ id: 'w-h2-' + o, task_id: 't-h2', profile_id: 'p-helene', run_date: dStr, status: 'approved', completed_subtask_ids: [] });
+          state.weeklyRuns.push({ id: 'w-j-' + o, task_id: 't-j1', profile_id: 'p-jacob',  run_date: dStr, status: o === -1 ? 'overdue_penalized' : 'approved', completed_subtask_ids: [] });
+          state.weeklyRuns.push({ id: 'w-m-' + o, task_id: 't-m1', profile_id: 'p-mama',   run_date: dStr, status: 'approved', completed_subtask_ids: [] });
+          state.weeklyRuns.push({ id: 'w-p-' + o, task_id: 't-p1', profile_id: 'p-papa',   run_date: dStr, status: 'approved', completed_subtask_ids: [] });
+        }
+        for (o = 0; o < state.taskRuns.length; o++) {
+          state.weeklyRuns.push(state.taskRuns[o]);
+        }
+
+        state.escalationRules = [
+          { id: 'e1', label: 'Stufe 1: WhatsApp gesperrt', affected_target: 'WhatsApp', threshold_points: -10, blocks_gaming: false },
+          { id: 'e2', label: 'Stufe 2: Snapchat gesperrt', affected_target: 'Snapchat', threshold_points: -20, blocks_gaming: false },
+          { id: 'e3', label: 'Stufe 3: iPad & Konsole gesperrt', affected_target: 'iPad & Konsole', threshold_points: -30, blocks_gaming: true }
+        ];
+
+        state.milestones = [
+          { id: 'm1', title: 'Süßigkeiten', points_required: 20 },
+          { id: 'm2', title: 'Essen nach Wahl', points_required: 35 },
+          { id: 'm3', title: 'Familienfilm', points_required: 50 },
+          { id: 'm4', title: 'Wunsch-Ausflug', points_required: 100 }
+        ];
+
+        state.weeklyGoalPoints = 120;
+        state.weeklyGoalReward = 'Gemeinsamer Pizza- & Spieleabend am Wochenende';
+        state.householdNote = 'Alle ziehen mit: Bonus-Börse-Aufgaben bringen Extra-Punkte & pushen das Familien-Wochenziel!';
+      }
+
+      function fetchAllSupabaseData() {
+        abortAllRequests();
+        state.busy = true;
+        setSyncLabel('Sync...');
+
+        var today = getTodayIsoDate();
+        var weekStart = getShiftedIsoDate(-6);
+
+        supabaseRequest('POST', '/rest/v1/rpc/ensure_daily_task_runs', { p_run_date: today }, function () {
+          var pending = 7;
+          var firstErr = null;
+          var temp = {};
+
+          function doneOne(key, err, data, optional) {
+            if (err && !optional && !firstErr) firstErr = err;
+            temp[key] = err ? null : data;
+            pending -= 1;
+            if (pending === 0) {
+              state.busy = false;
+              if (firstErr) {
+                setModePill('Sync-Fehler', 'is-error');
+                setSyncLabel('Fehler: ' + firstErr);
+                return;
+              }
+              state.profiles = temp.profiles || [];
+              state.tasks = temp.tasks || [];
+              state.subtasks = temp.subtasks || [];
+              state.weeklyRuns = temp.weeklyRuns || [];
+              state.taskRuns = [];
+              var i;
+              for (i = 0; i < state.weeklyRuns.length; i++) {
+                if (state.weeklyRuns[i].run_date === today) {
+                  state.taskRuns.push(state.weeklyRuns[i]);
+                }
+              }
+              state.escalationRules = temp.escalationRules || [];
+              state.milestones = temp.milestones || [];
+
+              var settingsRows = temp.settings || [];
+              var sRow;
+              for (i = 0; i < settingsRows.length; i++) {
+                sRow = settingsRows[i];
+                if (sRow.key === 'weekly_team_goal_points') state.weeklyGoalPoints = Number(sRow.value) || 120;
+                if (sRow.key === 'weekly_team_goal_reward') state.weeklyGoalReward = sRow.value || state.weeklyGoalReward;
+                if (sRow.key === 'household_note') state.householdNote = sRow.value || '';
+              }
+
+              setModePill('Live', 'is-live');
+              setSyncLabel('Stand ' + formatClockTime(new Date()));
+              renderAll(false);
+            }
+          }
+
+          supabaseRequest('GET', '/rest/v1/profiles?select=*&order=sort_order.asc', null, function (e, d) { doneOne('profiles', e, d, false); });
+          supabaseRequest('GET', '/rest/v1/tasks?select=*&is_active=eq.true&order=sort_order.asc', null, function (e, d) { doneOne('tasks', e, d, false); });
+          supabaseRequest('GET', '/rest/v1/subtasks?select=*&order=sort_order.asc', null, function (e, d) { doneOne('subtasks', e, d, false); });
+          supabaseRequest('GET', '/rest/v1/task_runs?select=*&run_date=gte.' + encodeURIComponent(weekStart) + '&run_date=lte.' + encodeURIComponent(today), null, function (e, d) { doneOne('weeklyRuns', e, d, false); });
+          supabaseRequest('GET', '/rest/v1/escalation_rules?select=*&is_active=eq.true&order=threshold_points.desc', null, function (e, d) { doneOne('escalationRules', e, d, false); });
+          supabaseRequest('GET', '/rest/v1/reward_milestones?select=*&is_active=eq.true&order=points_required.asc', null, function (e, d) { doneOne('milestones', e, d, false); });
+          supabaseRequest('GET', '/rest/v1/app_settings?select=key,value', null, function (e, d) { doneOne('settings', e, d, true); });
+        });
+      }
+
+      function refreshData() {
+        if (state.mode === 'supabase') {
+          fetchAllSupabaseData();
+        } else {
+          setModePill('Demo', '');
+          setSyncLabel('Demo · ' + formatClockTime(new Date()));
+          renderAll(false);
+        }
+      }
+
+      function findRunById(runId) {
+        var i;
+        for (i = 0; i < state.taskRuns.length; i++) {
+          if (state.taskRuns[i].id === runId) return state.taskRuns[i];
+        }
+        return null;
+      }
+
+      function findTaskById(taskId) {
+        var i;
+        for (i = 0; i < state.tasks.length; i++) {
+          if (state.tasks[i].id === taskId) return state.tasks[i];
+        }
+        return null;
+      }
+
+      function findProfileById(profileId) {
+        var i;
+        for (i = 0; i < state.profiles.length; i++) {
+          if (state.profiles[i].id === profileId) return state.profiles[i];
+        }
+        return null;
+      }
+
+      function getSubtasksForTask(taskId) {
+        var out = [];
+        var i;
+        for (i = 0; i < state.subtasks.length; i++) {
+          if (state.subtasks[i].task_id === taskId) out.push(state.subtasks[i]);
+        }
+        return out;
+      }
+
+      function computeTeamWeekStats() {
+        var totalPts = 0;
+        var byProfile = {};
+        var i, r, t, p;
+
+        for (i = 0; i < state.profiles.length; i++) {
+          p = state.profiles[i];
+          byProfile[p.id] = { approved: 0, total: 0, points: 0 };
+        }
+
+        for (i = 0; i < state.weeklyRuns.length; i++) {
+          r = state.weeklyRuns[i];
+          if (!byProfile[r.profile_id]) continue;
+          byProfile[r.profile_id].total += 1;
+          if (r.status === 'approved') {
+            byProfile[r.profile_id].approved += 1;
+            t = findTaskById(r.task_id);
+            if (t) {
+              byProfile[r.profile_id].points += (t.reward_savings_points || 0);
+              totalPts += (t.reward_savings_points || 0);
+            }
+          }
+        }
+
+        var goal = state.weeklyGoalPoints > 0 ? state.weeklyGoalPoints : 120;
+        var pct = Math.min(100, Math.round((totalPts / goal) * 100));
+        return { totalPts: totalPts, goal: goal, pct: pct, byProfile: byProfile };
+      }
+
+      function toggleSubtaskDemo(runId, subtaskId) {
+        var run = findRunById(runId);
+        if (!run || run.status === 'approved' || run.status === 'overdue_penalized') return;
+        var task = findTaskById(run.task_id);
+        if (!task) return;
+        var prof = findProfileById(run.profile_id);
+        var isParent = prof && prof.role === 'parent';
+
+        var completed = run.completed_subtask_ids || [];
+        var next = [];
+        var found = false;
+        var i;
+        for (i = 0; i < completed.length; i++) {
+          if (completed[i] === subtaskId) { found = true; } else { next.push(completed[i]); }
+        }
+        if (!found) next.push(subtaskId);
+        run.completed_subtask_ids = next;
+
+        var subs = getSubtasksForTask(task.id);
+        var doneCount = 0;
+        for (i = 0; i < subs.length; i++) {
+          if (arrayContains(next, subs[i].id)) doneCount += 1;
+        }
+
+        if (subs.length > 0 && doneCount >= subs.length) {
+          if (task.approval_mode === 'trust_auto' || isParent) {
+            run.status = 'approved';
+            if (!run.reward_granted) {
+              run.reward_granted = true;
+              if (prof) {
+                if (!isParent) prof.gaming_minutes_balance += (task.reward_gaming_minutes || 0);
+                prof.savings_points_balance += (task.reward_savings_points || 0);
+                prof.current_streak = (prof.current_streak || 0) + 1;
+                if (prof.current_streak > (prof.best_streak || 0)) prof.best_streak = prof.current_streak;
+              }
+            }
+          } else {
+            run.status = 'pending_approval';
+          }
+        } else if (doneCount > 0) {
+          run.status = 'in_progress';
+        } else {
+          run.status = 'open';
+        }
+
+        renderAll(true);
+        if (run.status === 'pending_approval') {
+          showToast(task.title + ' – zur Eltern-Freigabe eingereicht.', false);
+        } else if (run.status === 'approved') {
+          showToast(task.title + ' erledigt (+' + task.reward_savings_points + ' Pkt. fürs Teamziel).', false);
+        }
+      }
+
+      function handleSubtaskToggle(runId, subtaskId) {
+        if (!runId || !subtaskId || state.savingRunId) return;
+        if (state.mode === 'demo') {
+          toggleSubtaskDemo(runId, subtaskId);
+          return;
+        }
+        state.savingRunId = runId;
+        setSyncLabel('Speichere...');
+        supabaseRequest(
+          'POST',
+          '/rest/v1/rpc/toggle_subtask_and_evaluate',
+          { p_task_run_id: runId, p_subtask_id: subtaskId },
+          function (err, updatedRun) {
+            state.savingRunId = null;
+            if (err) {
+              setSyncLabel('Speicherfehler');
+              showToast('Speichern fehlgeschlagen: ' + err, true);
+              return;
+            }
+            if (updatedRun && updatedRun.status === 'pending_approval') {
+              showToast('Aufgabe zur Eltern-Freigabe eingereicht.', false);
+            } else if (updatedRun && updatedRun.status === 'approved') {
+              showToast('Aufgabe direkt gutgeschrieben.', false);
+            } else {
+              showToast('Unterpunkt aktualisiert.', false);
+            }
+            fetchAllSupabaseData();
+          }
+        );
+      }
+
+      function handleCompleteAll(runId) {
+        if (state.savingRunId) return;
+        var run = findRunById(runId);
+        if (!run || run.status === 'approved' || run.status === 'overdue_penalized') return;
+        var task = findTaskById(run.task_id);
+        var subs = getSubtasksForTask(run.task_id);
+        var remaining = [];
+        var i;
+        for (i = 0; i < subs.length; i++) {
+          if (!arrayContains(run.completed_subtask_ids, subs[i].id)) remaining.push(subs[i].id);
+        }
+        if (remaining.length === 0) return;
+
+        if (state.mode === 'demo') {
+          for (i = 0; i < remaining.length; i++) {
+            toggleSubtaskDemo(runId, remaining[i]);
+          }
+          return;
+        }
+
+        state.savingRunId = runId;
+        setSyncLabel('Reiche ein...');
+        var idx = 0;
+        function nextStep() {
+          if (idx >= remaining.length) {
+            state.savingRunId = null;
+            showToast(task && task.approval_mode === 'trust_auto' ? 'Direkt gutgeschrieben.' : 'Zur Freigabe eingereicht.', false);
+            fetchAllSupabaseData();
+            return;
+          }
+          var subId = remaining[idx];
+          idx += 1;
+          supabaseRequest(
+            'POST',
+            '/rest/v1/rpc/toggle_subtask_and_evaluate',
+            { p_task_run_id: runId, p_subtask_id: subId },
+            function (err) {
+              if (err) {
+                state.savingRunId = null;
+                setSyncLabel('Speicherfehler');
+                showToast('Fehler beim Einreichen: ' + err, true);
+                return;
+              }
+              nextStep();
+            }
+          );
+        }
+        nextStep();
+      }
+
+      function handleClaimPoolTask(taskId, profileId) {
+        if (!taskId || !profileId || state.savingRunId) return;
+        var task = findTaskById(taskId);
+        var prof = findProfileById(profileId);
+        var today = getTodayIsoDate();
+
+        if (state.mode === 'demo') {
+          var newRun = {
+            id: 'r-pool-' + taskId + '-' + new Date().getTime(),
+            task_id: taskId,
+            profile_id: profileId,
+            run_date: today,
+            status: 'open',
+            completed_subtask_ids: [],
+            parent_comment: null,
+            reward_granted: false
+          };
+          state.taskRuns.push(newRun);
+          state.weeklyRuns.push(newRun);
+          renderAll(true);
+          showToast((task ? task.title : 'Bonus-Aufgabe') + ' für ' + (prof ? prof.display_name : '') + ' übernommen!', false);
+          return;
+        }
+
+        state.savingRunId = taskId;
+        setSyncLabel('Übernehme...');
+        supabaseRequest(
+          'POST',
+          '/rest/v1/rpc/claim_pool_task',
+          { p_task_id: taskId, p_profile_id: profileId, p_run_date: today },
+          function (err) {
+            state.savingRunId = null;
+            if (err) {
+              showToast('Konnte nicht übernommen werden: ' + err, true);
+              return;
+            }
+            showToast('Bonus-Aufgabe für ' + (prof ? prof.display_name : '') + ' übernommen!', false);
+            fetchAllSupabaseData();
+          }
+        );
+      }
+
+      function getActiveEscalationsForBalance(balance) {
+        var active = [];
+        var i, rule;
+        for (i = 0; i < state.escalationRules.length; i++) {
+          rule = state.escalationRules[i];
+          if (balance <= rule.threshold_points) active.push(rule);
+        }
+        return active;
+      }
+
+      function statusMeta(status) {
+        if (status === 'pending_approval') return { label: 'Wartet auf Freigabe', badgeCls: 'badge-pending', cardCls: 'status-pending', fillCls: 'is-pending' };
+        if (status === 'approved') return { label: 'Erledigt', badgeCls: 'badge-approved', cardCls: 'status-approved', fillCls: 'is-done' };
+        if (status === 'rejected') return { label: 'Nachbessern', badgeCls: 'badge-rejected', cardCls: 'status-rejected', fillCls: '' };
+        if (status === 'in_progress') return { label: 'In Arbeit', badgeCls: 'badge-progress', cardCls: '', fillCls: '' };
+        return { label: 'Offen', badgeCls: 'badge-open', cardCls: '', fillCls: '' };
+      }
+
+      function renderPriorityBar() {
+        var el = byId('priority-bar');
+        if (!el) return;
+
+        var pendingCount = 0;
+        var pendingNames = [];
+        var i, run, prof, esc, alertParts;
+
+        for (i = 0; i < state.taskRuns.length; i++) {
+          run = state.taskRuns[i];
+          if (run.status === 'pending_approval') {
+            pendingCount += 1;
+            prof = findProfileById(run.profile_id);
+            if (prof && !arrayContains(pendingNames, prof.display_name)) pendingNames.push(prof.display_name);
+          }
+        }
+
+        alertParts = [];
+        for (i = 0; i < state.profiles.length; i++) {
+          prof = state.profiles[i];
+          if (prof.role === 'parent') continue;
+          esc = getActiveEscalationsForBalance(prof.savings_points_balance);
+          if (esc.length > 0) {
+            alertParts.push(prof.display_name + ' ' + prof.savings_points_balance + ' Pkt. (' + esc[0].affected_target + ')');
+          }
+        }
+
+        var team = computeTeamWeekStats();
+        var openPool = 0;
+        var j, claimed;
+        for (i = 0; i < state.tasks.length; i++) {
+          if (state.tasks[i].profile_id !== null) continue;
+          claimed = false;
+          for (j = 0; j < state.taskRuns.length; j++) {
+            if (state.taskRuns[j].task_id === state.tasks[i].id) { claimed = true; break; }
+          }
+          if (!claimed) openPool += 1;
+        }
+
+        var html = [];
+        html.push('<div class="prio-item"><span class="prio-dot' + (pendingCount > 0 ? ' is-warn' : '') + '"></span><span class="prio-key">Freigaben:</span><span class="prio-val' + (pendingCount > 0 ? ' is-warn' : '') + '">' + (pendingCount > 0 ? (pendingCount + ' offen (' + escapeHtml(pendingNames.join(', ')) + ')') : 'Alles geprüft') + '</span></div>');
+        html.push('<div class="prio-item"><span class="prio-dot' + (alertParts.length > 0 ? ' is-danger' : '') + '"></span><span class="prio-key">Schwellen:</span><span class="prio-val' + (alertParts.length > 0 ? ' is-danger' : '') + '">' + (alertParts.length > 0 ? escapeHtml(alertParts.join(' | ')) : 'Alle im grünen Bereich') + '</span></div>');
+        html.push('<div class="prio-item"><span class="prio-dot is-info"></span><span class="prio-key">Wochenziel:</span><span class="prio-val">' + team.totalPts + ' / ' + team.goal + ' Pkt. (' + team.pct + '%)</span></div>');
+        html.push('<div class="prio-item prio-item-last"><span class="prio-dot"></span><span class="prio-key">Bonus-Börse:</span><span class="prio-val">' + (openPool > 0 ? (openPool + ' frei') : 'Alles vergeben') + '</span></div>');
+
+        var outHtml = html.join('');
+        if (lastRenderSigs.priority !== outHtml) {
+          lastRenderSigs.priority = outHtml;
+          el.innerHTML = outHtml;
+        }
+      }
+
+      function renderProfileColumn(profile, containerId, cacheKey) {
+        var container = byId(containerId);
+        if (!container) return;
+        if (!profile) {
+          container.innerHTML = '<div class="panel panel-full"><div class="empty-note">Profil nicht gefunden</div></div>';
+          return;
+        }
+
+        var isParent = profile.role === 'parent';
+        var dow = getTodayIsoWeekday();
+        var activeEscalations = isParent ? [] : getActiveEscalationsForBalance(profile.savings_points_balance);
+        var gamingLocked = false;
+        var i, j, t, run, subs, doneCount, pct, meta, sub, isChecked, isDisabled;
+        var totalDaySubs = 0;
+        var doneDaySubs = 0;
+        var dueEntries = [];
+        var seenTaskIds = {};
+
+        for (i = 0; i < activeEscalations.length; i++) {
+          if (activeEscalations[i].blocks_gaming) gamingLocked = true;
+        }
+
+        // 1. Zugewiesene Aufgaben
+        for (i = 0; i < state.tasks.length; i++) {
+          t = state.tasks[i];
+          if (t.profile_id !== profile.id) continue;
+          if (t.due_weekdays && t.due_weekdays.length > 0 && !arrayContains(t.due_weekdays, dow)) continue;
+          seenTaskIds[t.id] = true;
+          run = null;
+          for (j = 0; j < state.taskRuns.length; j++) {
+            if (state.taskRuns[j].task_id === t.id) { run = state.taskRuns[j]; break; }
+          }
+          subs = getSubtasksForTask(t.id);
+          doneCount = 0;
+          if (run && run.completed_subtask_ids) {
+            for (j = 0; j < subs.length; j++) {
+              if (arrayContains(run.completed_subtask_ids, subs[j].id)) doneCount += 1;
+            }
+          }
+          totalDaySubs += subs.length;
+          doneDaySubs += doneCount;
+          dueEntries.push({ task: t, run: run, subs: subs, doneCount: doneCount, isPool: false });
+        }
+
+        // 2. Heute aus der Bonus-Boerse uebernommene Aufgaben
+        for (i = 0; i < state.taskRuns.length; i++) {
+          run = state.taskRuns[i];
+          if (run.profile_id !== profile.id || seenTaskIds[run.task_id]) continue;
+          t = findTaskById(run.task_id);
+          if (!t) continue;
+          subs = getSubtasksForTask(t.id);
+          doneCount = 0;
+          if (run.completed_subtask_ids) {
+            for (j = 0; j < subs.length; j++) {
+              if (arrayContains(run.completed_subtask_ids, subs[j].id)) doneCount += 1;
+            }
+          }
+          totalDaySubs += subs.length;
+          doneDaySubs += doneCount;
+          dueEntries.push({ task: t, run: run, subs: subs, doneCount: doneCount, isPool: true });
+        }
+
+        var dayPct = totalDaySubs > 0 ? Math.round((doneDaySubs / totalDaySubs) * 100) : 0;
+
+        var html = [];
+        html.push('<div class="panel panel-full">');
+        html.push('<div class="panel-header" style="border-top: 3px solid ' + escapeHtml(profile.accent_color || '#38bdf8') + ';">');
+        html.push('<div class="panel-title-row">');
+        html.push('<div><span class="child-name">' + escapeHtml(profile.display_name) + '</span>');
+        if (!isParent && profile.age !== null && profile.age !== undefined) {
+          html.push('<span class="child-age">' + escapeHtml(profile.age) + ' J.</span>');
+        }
+        html.push('<span class="rank-pill">' + escapeHtml(getRankTitle(profile)) + '</span></div>');
+        html.push('<span class="streak-pill">Streak: ' + escapeHtml(profile.current_streak || 0) + '</span>');
+        html.push('</div>');
+
+        html.push('<div class="stats-row">');
+        html.push('<div class="stat-box stat-box-first">');
+        if (isParent) {
+          html.push('<span class="stat-label">Best-Streak</span><span class="stat-value">' + escapeHtml(profile.best_streak || 0) + 'x</span>');
+        } else {
+          html.push('<span class="stat-label">Spielzeit</span>');
+          html.push(gamingLocked ? '<span class="stat-value is-locked">Gesperrt</span>' : '<span class="stat-value">' + escapeHtml(profile.gaming_minutes_balance) + ' Min.</span>');
+        }
+        html.push('</div>');
+
+        var spClass = profile.savings_points_balance < 0 ? ' is-negative' : ' is-positive';
+        var spPrefix = profile.savings_points_balance > 0 ? '+' : '';
+        html.push('<div class="stat-box">');
+        html.push('<span class="stat-label">' + (isParent ? 'Haushalts-Pkt.' : 'Sparpunkte') + '</span>');
+        html.push('<span class="stat-value' + spClass + '">' + spPrefix + escapeHtml(profile.savings_points_balance) + ' Pkt.</span>');
+        html.push('</div></div>');
+
+        html.push('<div class="day-progress-wrap">');
+        html.push('<div class="day-progress-row"><span>Tagesfortschritt</span><strong>' + doneDaySubs + '/' + totalDaySubs + ' (' + dayPct + '%)</strong></div>');
+        html.push('<div class="progress-track" style="margin-bottom: 0;"><div class="progress-fill' + (dayPct === 100 ? ' is-done' : '') + '" style="width: ' + dayPct + '%;"></div></div>');
+        html.push('</div></div>');
+
+        if (activeEscalations.length > 0) {
+          var targets = [];
+          for (i = 0; i < activeEscalations.length; i++) targets.push(activeEscalations[i].affected_target);
+          html.push('<div class="escalation-banner"><div class="escalation-title">Aktive Sperre (' + escapeHtml(profile.savings_points_balance) + ' Pkt.)</div><div>Betroffen: ' + escapeHtml(targets.join(', ')) + '</div></div>');
+        }
+
+        html.push('<div class="panel-scroll">');
+        for (i = 0; i < dueEntries.length; i++) {
+          t = dueEntries[i].task;
+          run = dueEntries[i].run;
+          subs = dueEntries[i].subs;
+          doneCount = dueEntries[i].doneCount;
+          pct = subs.length > 0 ? Math.round((doneCount / subs.length) * 100) : 0;
+          meta = statusMeta(run ? run.status : 'open');
+
+          if (run && run.status === 'approved' && !state.expandedApproved[run.id]) {
+            html.push('<div class="task-card status-approved is-compact">');
+            html.push('<button type="button" class="compact-toggle-btn" data-expand-run-id="' + escapeHtml(run.id) + '">');
+            html.push('<span>&#10003; ' + escapeHtml(t.title) + '</span>');
+            html.push('<span class="badge badge-approved">Erledigt (+' + t.reward_savings_points + 'P)</span>');
+            html.push('</button></div>');
+            continue;
+          }
+
+          html.push('<div class="task-card ' + meta.cardCls + '">');
+          html.push('<div class="task-top">');
+          html.push('<div class="task-title">' + escapeHtml(t.title) + (dueEntries[i].isPool ? '<span class="badge badge-pool">Bonus</span>' : '') + '</div>');
+          if (run && run.status === 'approved') {
+            html.push('<button type="button" class="badge badge-approved" style="border:0;cursor:pointer;" data-expand-run-id="' + escapeHtml(run.id) + '">Einklappen</button>');
+          } else {
+            html.push('<span class="badge ' + meta.badgeCls + '">' + meta.label + '</span>');
+          }
+          html.push('</div>');
+
+          html.push('<div class="task-meta">');
+          html.push((t.approval_mode === 'trust_auto' || isParent) ? 'Direkt-Gutschrift' : 'Eltern-Freigabe');
+          html.push('<span class="task-meta-sep">|</span>');
+          html.push((!isParent && t.reward_gaming_minutes > 0 ? ('+' + t.reward_gaming_minutes + ' Min. / ') : '') + '+' + t.reward_savings_points + ' Pkt.');
+          html.push('<span class="task-meta-sep">|</span>' + doneCount + '/' + subs.length + '</div>');
+
+          html.push('<div class="progress-track"><div class="progress-fill ' + meta.fillCls + '" style="width: ' + pct + '%;"></div></div>');
+
+          if (run && run.status === 'rejected' && run.parent_comment) {
+            html.push('<div class="parent-comment">Hinweis: ' + escapeHtml(run.parent_comment) + '</div>');
+          }
+
+          if (subs.length > 0) {
+            html.push('<ul class="subtask-list">');
+            for (j = 0; j < subs.length; j++) {
+              sub = subs[j];
+              isChecked = run && arrayContains(run.completed_subtask_ids, sub.id);
+              isDisabled = !run || run.status === 'approved' || run.status === 'overdue_penalized';
+              html.push('<li class="subtask-item"><button type="button" class="subtask-btn' + (isChecked ? ' is-checked' : '') + (isDisabled ? ' is-disabled' : '') + '" data-run-id="' + escapeHtml(run ? run.id : '') + '" data-subtask-id="' + escapeHtml(sub.id) + '"' + (isDisabled ? ' disabled="disabled"' : '') + '>');
+              html.push('<span class="checkbox-box">' + (isChecked ? '&#10003;' : '') + '</span><span class="subtask-text">' + escapeHtml(sub.title) + '</span></button></li>');
+            }
+            html.push('</ul>');
+          }
+
+          if (run && doneCount < subs.length && run.status !== 'approved' && run.status !== 'overdue_penalized') {
+            html.push('<div class="task-actions-row"><button type="button" class="btn-submit-all" data-complete-run-id="' + escapeHtml(run.id) + '">' + ((t.approval_mode === 'trust_auto' || isParent) ? 'Alle abhaken &amp; gutschreiben' : 'Alle abhaken &amp; einreichen') + '</button></div>');
+          }
+          html.push('</div>');
+        }
+
+        if (dueEntries.length === 0) {
+          html.push('<div class="empty-note">Heute keine fälligen Aufgaben.</div>');
+        }
+        html.push('</div></div>');
+
+        var outHtml = html.join('');
+        if (lastRenderSigs[cacheKey] !== outHtml) {
+          lastRenderSigs[cacheKey] = outHtml;
+          container.innerHTML = outHtml;
+        }
+      }
+
+      function renderGoalPanel() {
+        var body = byId('goal-body');
+        var pctEl = byId('goal-pct');
+        if (!body) return;
+
+        var team = computeTeamWeekStats();
+        if (pctEl) pctEl.textContent = team.totalPts + ' / ' + team.goal + ' Pkt. (' + team.pct + '%)';
+
+        var html = [];
+        html.push('<div class="goal-reward">' + escapeHtml(state.weeklyGoalReward) + '</div>');
+        html.push('<div class="progress-track" style="height: 8px; margin-bottom: 7px;"><div class="progress-fill' + (team.pct >= 100 ? ' is-done' : '') + '" style="height: 8px; width: ' + team.pct + '%;"></div></div>');
+
+        if (state.householdNote) {
+          html.push('<div class="note-box">' + escapeHtml(state.householdNote) + '</div>');
+        }
+
+        var i, p, stat, rate;
+        for (i = 0; i < state.profiles.length; i++) {
+          p = state.profiles[i];
+          stat = team.byProfile[p.id] || { approved: 0, total: 0, points: 0 };
+          rate = stat.total > 0 ? Math.round((stat.approved / stat.total) * 100) : 0;
+          html.push('<div class="team-member-row' + (i === state.profiles.length - 1 ? ' team-member-row-last' : '') + '" style="border-left: 3px solid ' + escapeHtml(p.accent_color || '#38bdf8') + ';">');
+          html.push('<span><strong>' + escapeHtml(p.display_name) + '</strong> · Streak ' + (p.current_streak || 0) + 'x</span>');
+          html.push('<span><strong>' + rate + '%</strong> · +' + stat.points + ' Pkt.</span>');
+          html.push('</div>');
+        }
+
+        var outHtml = html.join('');
+        if (lastRenderSigs.goal !== outHtml) {
+          lastRenderSigs.goal = outHtml;
+          body.innerHTML = outHtml;
+        }
+      }
+
+      function renderPoolPanel() {
+        var body = byId('pool-body');
+        var countEl = byId('pool-count');
+        if (!body) return;
+
+        var poolTasks = [];
+        var i, j, t, run, claimer, openCount = 0;
+        for (i = 0; i < state.tasks.length; i++) {
+          if (state.tasks[i].profile_id === null) poolTasks.push(state.tasks[i]);
+        }
+
+        var html = [];
+        for (i = 0; i < poolTasks.length; i++) {
+          t = poolTasks[i];
+          run = null;
+          for (j = 0; j < state.taskRuns.length; j++) {
+            if (state.taskRuns[j].task_id === t.id) { run = state.taskRuns[j]; break; }
+          }
+          claimer = run ? findProfileById(run.profile_id) : null;
+          if (!claimer) openCount += 1;
+
+          html.push('<div class="pool-card">');
+          html.push('<div class="pool-title-row">');
+          html.push('<span class="pool-title">' + escapeHtml(t.title) + '</span>');
+          if (claimer) {
+            html.push('<span class="badge ' + (run.status === 'approved' ? 'badge-approved' : 'badge-pending') + '">' + (run.status === 'approved' ? 'Erledigt: ' : 'Übernommen: ') + escapeHtml(claimer.display_name) + '</span>');
+          } else {
+            html.push('<span class="badge badge-approved">+' + t.reward_savings_points + ' Pkt.</span>');
+          }
+          html.push('</div>');
+          html.push('<div class="pool-meta">+' + t.reward_gaming_minutes + ' Min. Spielzeit · +' + t.reward_savings_points + ' Sparpunkte</div>');
+
+          if (!claimer) {
+            html.push('<div class="claim-row">');
+            for (j = 0; j < state.profiles.length; j++) {
+              html.push('<button type="button" class="claim-chip" data-claim-task-id="' + escapeHtml(t.id) + '" data-claim-profile-id="' + escapeHtml(state.profiles[j].id) + '">+ ' + escapeHtml(state.profiles[j].display_name) + '</button>');
+            }
+            html.push('</div>');
+          }
+          html.push('</div>');
+        }
+
+        if (poolTasks.length === 0) {
+          html.push('<div class="empty-note">Aktuell keine freien Bonus-Aufgaben.</div>');
+        }
+
+        if (countEl) countEl.textContent = openCount + ' frei';
+
+        var outHtml = html.join('');
+        if (lastRenderSigs.pool !== outHtml) {
+          lastRenderSigs.pool = outHtml;
+          body.innerHTML = outHtml;
+        }
+      }
+
+      function renderMilestonesPanel() {
+        var compactEl = byId('milestones-compact');
+        if (!compactEl) return;
+
+        var children = [];
+        var i, j, prof, nextMs, pct, missing, bal;
+        for (i = 0; i < state.profiles.length; i++) {
+          if (state.profiles[i].role !== 'parent') children.push(state.profiles[i]);
+        }
+
+        var html = [];
+        for (i = 0; i < children.length; i++) {
+          prof = children[i];
+          bal = prof.savings_points_balance || 0;
+          nextMs = null;
+          for (j = 0; j < state.milestones.length; j++) {
+            if (state.milestones[j].points_required > bal) { nextMs = state.milestones[j]; break; }
+          }
+          if (!nextMs && state.milestones.length > 0) nextMs = state.milestones[state.milestones.length - 1];
+
+          pct = nextMs ? Math.max(0, Math.min(100, Math.round((bal / nextMs.points_required) * 100))) : 0;
+          missing = nextMs ? Math.max(0, nextMs.points_required - bal) : 0;
+
+          html.push('<div style="margin-bottom: ' + (i === children.length - 1 ? '0' : '6px') + ';">');
+          html.push('<div class="ms-compact-row"><span><strong>' + escapeHtml(prof.display_name) + '</strong> (' + (bal > 0 ? '+' : '') + bal + ' Pkt.)</span>');
+          if (nextMs) {
+            html.push('<span class="side-section-sub">' + (missing > 0 ? ('noch ' + missing + ' bis ' + escapeHtml(nextMs.title)) : (escapeHtml(nextMs.title) + ' erreicht')) + '</span>');
+          }
+          html.push('</div>');
+          html.push('<div class="progress-track" style="height: 5px; margin-bottom: 0;"><div class="progress-fill' + (missing === 0 && nextMs ? ' is-done' : '') + '" style="height: 5px; width: ' + pct + '%;"></div></div>');
+          html.push('</div>');
+        }
+
+        var outHtml = html.join('');
+        if (lastRenderSigs.milestones !== outHtml) {
+          lastRenderSigs.milestones = outHtml;
+          compactEl.innerHTML = outHtml;
+        }
+      }
+
+      function renderParentColumns() {
+        var parents = [];
+        var i;
+        for (i = 0; i < state.profiles.length; i++) {
+          if (state.profiles[i].role === 'parent') parents.push(state.profiles[i]);
+        }
+        renderProfileColumn(parents[0] || null, 'col-mama', 'mama');
+        renderProfileColumn(parents[1] || null, 'col-papa', 'papa');
+      }
+
+      function renderWeekRadar() {
+        var el = byId('week-content');
+        if (!el) return;
+        var days = [{ num: 1, label: 'Mo' }, { num: 2, label: 'Di' }, { num: 3, label: 'Mi' }, { num: 4, label: 'Do' }, { num: 5, label: 'Fr' }, { num: 6, label: 'Sa' }, { num: 7, label: 'So' }];
+        var todayDow = getTodayIsoWeekday();
+        var html = [];
+        var i, j, k, prof, day, t, count;
+
+        for (i = 0; i < state.profiles.length; i++) {
+          prof = state.profiles[i];
+          html.push('<div class="panel week-panel">');
+          html.push('<div class="panel-header" style="border-top: 3px solid ' + escapeHtml(prof.accent_color || '#38bdf8') + ';">');
+          html.push('<div class="panel-title-row" style="margin-bottom: 0;"><span class="child-name">' + escapeHtml(prof.display_name) + ' – Wochen-Plan (Mo–So)</span><span class="side-section-sub">Stand: ' + (prof.savings_points_balance > 0 ? '+' : '') + prof.savings_points_balance + ' Pkt. · Streak ' + (prof.current_streak || 0) + 'x</span></div></div>');
+          html.push('<div class="week-row">');
+          for (j = 0; j < days.length; j++) {
+            day = days[j];
+            html.push('<div class="week-cell' + (day.num === todayDow ? ' is-today' : '') + (j === days.length - 1 ? ' week-cell-last' : '') + '">');
+            html.push('<div class="week-day-head">' + day.label + (day.num === todayDow ? ' (Heute)' : '') + '</div>');
+            count = 0;
+            for (k = 0; k < state.tasks.length; k++) {
+              t = state.tasks[k];
+              if (t.profile_id !== prof.id) continue;
+              if (!t.due_weekdays || t.due_weekdays.length === 0 || arrayContains(t.due_weekdays, day.num)) {
+                count += 1;
+                html.push('<div class="week-chip"><div>' + escapeHtml(t.title) + '</div><div class="week-chip-sub">+' + t.reward_savings_points + ' Pkt.</div></div>');
+              }
+            }
+            if (count === 0) html.push('<div class="side-section-sub">Frei</div>');
+            html.push('</div>');
+          }
+          html.push('</div></div>');
+        }
+
+        var outHtml = html.join('');
+        if (lastRenderSigs.week !== outHtml) {
+          lastRenderSigs.week = outHtml;
+          el.innerHTML = outHtml;
+        }
+      }
+
+      function renderRewardsView() {
+        var el = byId('rewards-content');
+        if (!el) return;
+        var children = [];
+        var i, j, prof, bal, ms, pct, missing, rule, triggered;
+        for (i = 0; i < state.profiles.length; i++) {
+          if (state.profiles[i].role !== 'parent') children.push(state.profiles[i]);
+        }
+
+        var html = [];
+        for (i = 0; i < children.length; i++) {
+          prof = children[i];
+          bal = prof.savings_points_balance || 0;
+          html.push('<div class="col-half' + (i === children.length - 1 ? ' col-half-last' : '') + '">');
+          html.push('<div class="panel panel-full">');
+          html.push('<div class="panel-header" style="border-top: 3px solid ' + escapeHtml(prof.accent_color || '#38bdf8') + ';"><div class="panel-title-row" style="margin-bottom: 0;"><span class="child-name">' + escapeHtml(prof.display_name) + ' · Prämien &amp; Schwellen</span><span class="badge ' + (bal < 0 ? 'badge-rejected' : 'badge-approved') + '">' + (bal > 0 ? '+' : '') + bal + ' Pkt.</span></div></div>');
+          html.push('<div class="panel-scroll">');
+          html.push('<div class="side-section-sub" style="margin-bottom: 6px; text-transform: uppercase;">Meilenstein-Leiter</div>');
+          for (j = 0; j < state.milestones.length; j++) {
+            ms = state.milestones[j];
+            pct = Math.max(0, Math.min(100, Math.round((bal / ms.points_required) * 100)));
+            missing = Math.max(0, ms.points_required - bal);
+            html.push('<div class="ms-card"><div class="ms-row"><span class="ms-name">' + ms.points_required + ' Pkt. · ' + escapeHtml(ms.title) + '</span><span class="ms-target">' + (missing === 0 ? 'Erreicht' : ('noch ' + missing + ' Pkt.')) + '</span></div><div class="progress-track" style="margin-bottom: 0;"><div class="progress-fill' + (missing === 0 ? ' is-done' : '') + '" style="width: ' + pct + '%;"></div></div></div>');
+          }
+          html.push('<div class="side-section-sub" style="margin: 12px 0 6px 0; text-transform: uppercase;">Eskalationsstufen (Minus-Konto)</div>');
+          for (j = 0; j < state.escalationRules.length; j++) {
+            rule = state.escalationRules[j];
+            triggered = bal <= rule.threshold_points;
+            html.push('<div class="esc-row-card' + (triggered ? ' is-triggered' : '') + '"><div><div class="ms-name">' + escapeHtml(rule.label) + '</div><div class="side-section-sub">Grenze: ' + rule.threshold_points + ' Pkt. · Ziel: ' + escapeHtml(rule.affected_target) + '</div></div><span class="badge ' + (triggered ? 'badge-rejected' : 'badge-open') + '">' + (triggered ? 'Aktiv' : 'Inaktiv') + '</span></div>');
+          }
+          html.push('</div></div></div>');
+        }
+
+        var outHtml = html.join('');
+        if (lastRenderSigs.rewards !== outHtml) {
+          lastRenderSigs.rewards = outHtml;
+          el.innerHTML = outHtml;
+        }
+      }
+
+      function renderAll(force) {
+        if (force) {
+          lastRenderSigs.priority = '';
+          lastRenderSigs.helene = '';
+          lastRenderSigs.jacob = '';
+          lastRenderSigs.mama = '';
+          lastRenderSigs.papa = '';
+          lastRenderSigs.goal = '';
+          lastRenderSigs.pool = '';
+          lastRenderSigs.milestones = '';
+          lastRenderSigs.week = '';
+          lastRenderSigs.rewards = '';
+        }
+
+        var helene = null;
+        var jacob = null;
+        var i, p;
+        for (i = 0; i < state.profiles.length; i++) {
+          p = state.profiles[i];
+          if (p.slug === 'helene') helene = p;
+          if (p.slug === 'jacob' || p.slug === 'jakob') jacob = p;
+        }
+        if (!helene && state.profiles.length > 0) helene = state.profiles[0];
+        if (!jacob && state.profiles.length > 1) jacob = state.profiles[1];
+
+        renderPriorityBar();
+        renderProfileColumn(helene, 'col-helene', 'helene');
+        renderProfileColumn(jacob, 'col-jacob', 'jacob');
+        renderGoalPanel();
+        renderPoolPanel();
+        renderMilestonesPanel();
+        if (state.viewMode === 'parents') renderParentColumns();
+        if (state.viewMode === 'week') renderWeekRadar();
+        if (state.viewMode === 'rewards') renderRewardsView();
+      }
+
+      function updateClock() {
+        var now = new Date();
+        var dateEl = byId('clock-date');
+        var timeEl = byId('clock-time');
+        if (dateEl) dateEl.textContent = formatGermanDate(now);
+        if (timeEl) timeEl.textContent = formatClockTime(now);
+      }
+
+      function findActionButton(node) {
+        var cur = node;
+        while (cur && cur !== document.body) {
+          if (
+            cur.tagName === 'BUTTON' &&
+            (cur.getAttribute('data-subtask-id') ||
+              cur.getAttribute('data-complete-run-id') ||
+              cur.getAttribute('data-expand-run-id') ||
+              cur.getAttribute('data-claim-task-id'))
+          ) {
+            return cur;
+          }
+          cur = cur.parentNode;
+        }
+        return null;
+      }
+
+      function handleContainerClick(evt) {
+        var e = evt || window.event;
+        var target = e.target || e.srcElement;
+        var btn = findActionButton(target);
+        if (!btn || btn.disabled) return;
+
+        var claimTaskId = btn.getAttribute('data-claim-task-id');
+        if (claimTaskId) {
+          handleClaimPoolTask(claimTaskId, btn.getAttribute('data-claim-profile-id'));
+          return;
+        }
+        var expandId = btn.getAttribute('data-expand-run-id');
+        if (expandId) {
+          state.expandedApproved[expandId] = !state.expandedApproved[expandId];
+          renderAll(true);
+          return;
+        }
+        var completeId = btn.getAttribute('data-complete-run-id');
+        if (completeId) {
+          handleCompleteAll(completeId);
+          return;
+        }
+        handleSubtaskToggle(btn.getAttribute('data-run-id'), btn.getAttribute('data-subtask-id'));
+      }
+
+      function bindEvents() {
+        var mainEl = byId('kiosk-main');
+        var parentsEl = byId('kiosk-parents');
+        if (mainEl) mainEl.onclick = handleContainerClick;
+        if (parentsEl) parentsEl.onclick = handleContainerClick;
+
+        var btnFocus = byId('btn-view-focus');
+        if (btnFocus) btnFocus.onclick = function () { state.viewMode = 'focus'; applyViewMode(); };
+        var btnParents = byId('btn-view-parents');
+        if (btnParents) btnParents.onclick = function () { state.viewMode = 'parents'; applyViewMode(); };
+        var btnWeek = byId('btn-view-week');
+        if (btnWeek) btnWeek.onclick = function () { state.viewMode = 'week'; applyViewMode(); };
+        var btnRewards = byId('btn-view-rewards');
+        if (btnRewards) btnRewards.onclick = function () { state.viewMode = 'rewards'; applyViewMode(); };
+
+        var btnNight = byId('btn-night');
+        if (btnNight) {
+          btnNight.onclick = function () {
+            state.nightMode = !state.nightMode;
+            try { localStorage.setItem(LS_NIGHT_KEY, state.nightMode ? '1' : '0'); } catch (e) {}
+            applyNightMode();
+          };
+        }
+
+        var btnRefresh = byId('btn-refresh');
+        if (btnRefresh) btnRefresh.onclick = function () { refreshData(); };
+
+        var modal = byId('setup-modal');
+        var inputUrl = byId('input-supa-url');
+        var inputKey = byId('input-supa-key');
+
+        var btnSetup = byId('btn-setup');
+        if (btnSetup) {
+          btnSetup.onclick = function () {
+            if (inputUrl) inputUrl.value = state.supabaseUrl || '';
+            if (inputKey) inputKey.value = state.supabaseKey || '';
+            if (modal) modal.className = 'modal-backdrop is-open';
+          };
+        }
+
+        var btnCancel = byId('btn-setup-cancel');
+        if (btnCancel) btnCancel.onclick = function () { if (modal) modal.className = 'modal-backdrop'; };
+
+        var btnClear = byId('btn-setup-clear');
+        if (btnClear) {
+          btnClear.onclick = function () {
+            try {
+              localStorage.removeItem(LS_URL_KEY);
+              localStorage.removeItem(LS_ANON_KEY);
+            } catch (e) {}
+            state.supabaseUrl = '';
+            state.supabaseKey = '';
+            state.mode = 'demo';
+            if (modal) modal.className = 'modal-backdrop';
+            initDemoData();
+            refreshData();
+          };
+        }
+
+        var btnSave = byId('btn-setup-save');
+        if (btnSave) {
+          btnSave.onclick = function () {
+            var u = inputUrl ? inputUrl.value.replace(/^\s+|\s+$/g, '').replace(/\/+$/, '') : '';
+            var k = inputKey ? inputKey.value.replace(/^\s+|\s+$/g, '') : '';
+            try {
+              if (u && k) {
+                localStorage.setItem(LS_URL_KEY, u);
+                localStorage.setItem(LS_ANON_KEY, k);
+              } else {
+                localStorage.removeItem(LS_URL_KEY);
+                localStorage.removeItem(LS_ANON_KEY);
+              }
+            } catch (e) {}
+            state.supabaseUrl = u;
+            state.supabaseKey = k;
+            state.mode = (u && k) ? 'supabase' : 'demo';
+            if (modal) modal.className = 'modal-backdrop';
+            if (state.mode === 'demo') initDemoData();
+            refreshData();
+          };
+        }
+      }
+
+      function bootstrap() {
+        state.currentRunDate = getTodayIsoDate();
+        loadConfig();
+        applyNightMode();
+        applyViewMode();
+        updateClock();
+        bindEvents();
+
+        if (state.mode === 'demo') initDemoData();
+        refreshData();
+
+        window.setInterval(function () {
+          updateClock();
+          checkDateRollover();
+        }, CLOCK_INTERVAL_MS);
+
+        window.setInterval(function () {
+          if (checkDateRollover()) return;
+          if (!state.busy && !state.savingRunId && state.mode === 'supabase') {
+            fetchAllSupabaseData();
+          }
+        }, POLL_INTERVAL_MS);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootstrap, false);
+      } else {
+        bootstrap();
+      }
+    })();
+  </script>
+</body>
+</html>
