@@ -781,6 +781,22 @@ export const demoStore = {
     return run;
   },
 
+  releasePoolTask(taskRunId: string, runDate: string): boolean {
+    const state = loadDemoState(runDate);
+    const run = state.taskRuns.find((r) => r.id === taskRunId);
+    if (!run) return false;
+    const task = state.tasks.find((t) => t.id === run.task_id);
+    if (!task || task.profile_id !== null) {
+      throw new Error('Nur Aufgaben aus der Bonus-Börse können zurückgegeben werden.');
+    }
+    if (!['open', 'in_progress', 'rejected'].includes(run.status) || run.reward_granted) {
+      throw new Error('Eingereichte oder erledigte Aufgaben können nicht mehr zurückgegeben werden.');
+    }
+    state.taskRuns = state.taskRuns.filter((r) => r.id !== taskRunId);
+    saveDemoState(state);
+    return true;
+  },
+
   toggleSubtask(taskRunId: string, subtaskId: string, runDate: string): TaskRun {
     const state = loadDemoState(runDate);
     const run = state.taskRuns.find((r) => r.id === taskRunId);

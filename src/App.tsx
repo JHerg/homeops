@@ -126,6 +126,19 @@ export default function App() {
     }
   }
 
+  async function handleReleasePoolTask(taskRunId: string, taskTitle: string) {
+    setBusyTaskRunId(taskRunId);
+    try {
+      await homeopsDb.releasePoolTask(taskRunId);
+      await loadData();
+      showNotice(`„${taskTitle}“ wurde zurück in die Bonus-Börse gelegt (ohne Punktabzug).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Bonus-Aufgabe konnte nicht zurückgegeben werden');
+    } finally {
+      setBusyTaskRunId(null);
+    }
+  }
+
   async function handleStartOrPauseGaming(profileId: string, startedAt: string | null, pausedSeconds: number) {
     try {
       await homeopsDb.updateGamingSession(profileId, startedAt, pausedSeconds);
@@ -430,6 +443,7 @@ export default function App() {
                 onModeChange={setOverviewMode}
                 onOpenProfile={(slug) => setActiveTab(slug)}
                 onClaimPoolTask={handleClaimPoolTask}
+                onReleasePoolTask={handleReleasePoolTask}
                 onRequestReward={handleRequestReward}
                 onCancelRewardRequest={handleCancelRewardRequest}
               />
@@ -450,6 +464,7 @@ export default function App() {
                 onToggleSubtask={handleToggleSubtask}
                 onCompleteAllSubtasks={handleCompleteAllSubtasks}
                 onClaimPoolTask={handleClaimPoolTask}
+                onReleasePoolTask={handleReleasePoolTask}
                 onStartOrPauseGaming={handleStartOrPauseGaming}
                 onFinishGaming={handleFinishGaming}
                 onRequestReward={handleRequestReward}

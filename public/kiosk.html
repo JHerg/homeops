@@ -747,6 +747,28 @@
       -webkit-appearance: none;
     }
 
+    .btn-release-pool {
+      min-height: 34px;
+      padding: 5px 9px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background-color: #162238;
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+      margin-right: 6px;
+      -webkit-appearance: none;
+    }
+
+    .btn-release-pool-sm {
+      min-height: 28px;
+      padding: 4px 8px;
+      margin-top: 5px;
+      margin-right: 0;
+    }
+
     /* Rechte Spalte: Familien-Wochenziel, Bonus-Boerse, Spar-Meilensteine */
     .side-section-title {
       font-size: 13px;
@@ -2003,6 +2025,53 @@
         );
       }
 
+      function handleReleasePoolTask(runId) {
+        if (!runId || state.savingRunId) return;
+        var run = findRunById(runId);
+        if (!run) return;
+        var task = findTaskById(run.task_id);
+        if (!task || task.profile_id !== null) return;
+        if (run.status !== 'open' && run.status !== 'in_progress' && run.status !== 'rejected') {
+          showToast('Diese Aufgabe ist bereits eingereicht oder erledigt.', true);
+          return;
+        }
+
+        if (state.mode === 'demo') {
+          var nextRuns = [];
+          var nextWeekly = [];
+          var i;
+          for (i = 0; i < state.taskRuns.length; i++) {
+            if (state.taskRuns[i].id !== runId) nextRuns.push(state.taskRuns[i]);
+          }
+          for (i = 0; i < state.weeklyRuns.length; i++) {
+            if (state.weeklyRuns[i].id !== runId) nextWeekly.push(state.weeklyRuns[i]);
+          }
+          state.taskRuns = nextRuns;
+          state.weeklyRuns = nextWeekly;
+          renderAll(true);
+          showToast('„' + task.title + '“ wieder frei in der Bonus-Börse (ohne Punktabzug).', false);
+          return;
+        }
+
+        state.savingRunId = runId;
+        setSyncLabel('Gebe zurück...');
+        supabaseRequest(
+          'POST',
+          '/rest/v1/rpc/release_pool_task',
+          { p_task_run_id: runId },
+          function (err) {
+            state.savingRunId = null;
+            if (err) {
+              setSyncLabel('Fehler');
+              showToast('Konnte nicht zurückgegeben werden: ' + err, true);
+              return;
+            }
+            showToast('„' + task.title + '“ wieder frei in der Bonus-Börse (ohne Punktabzug).', false);
+            fetchAllSupabaseData();
+          }
+        );
+      }
+
       function findMilestoneById(milestoneId) {
         var i;
         for (i = 0; i < state.milestones.length; i++) {
@@ -2378,8 +2447,17 @@
             html.push('</ul>');
           }
 
-          if (run && doneCount < subs.length && run.status !== 'approved' && run.status !== 'overdue_penalized') {
-            html.push('<div class="task-actions-row"><button type="button" class="btn-submit-all" data-complete-run-id="' + escapeHtml(run.id) + '">' + ((t.approval_mode === 'trust_auto' || isParent) ? 'Alle abhaken &amp; gutschreiben' : 'Alle abhaken &amp; einreichen') + '</button></div>');
+          var canReleasePool = dueEntries[i].isPool && run && (run.status === 'open' || run.status === 'in_progress' || run.status === 'rejected');
+          var canCompleteAll = run && doneCount < subs.length && run.status !== 'approved' && run.status !== 'overdue_penalized';
+          if (canReleasePool || canCompleteAll) {
+            html.push('<div class="task-actions-row">');
+            if (canReleasePool) {
+              html.push('<button type="button" class="btn-release-pool" data-release-run-id="' + escapeHtml(run.id) + '">Zurück in Bonus-Börse</button>');
+            }
+            if (canCompleteAll) {
+              html.push('<button type="button" class="btn-submit-all" data-complete-run-id="' + escapeHtml(run.id) + '">' + ((t.approval_mode === 'trust_auto' || isParent) ? 'Alle abhaken &amp; gutschreiben' : 'Alle abhaken &amp; einreichen') + '</button>');
+            }
+            html.push('</div>');
           }
           html.push('</div>');
         }
@@ -2468,6 +2546,8 @@
               html.push('<button type="button" class="claim-chip" data-claim-task-id="' + escapeHtml(t.id) + '" data-claim-profile-id="' + escapeHtml(state.profiles[j].id) + '">+ ' + escapeHtml(state.profiles[j].display_name) + '</button>');
             }
             html.push('</div>');
+          } else if (run && (run.status === 'open' || run.status === 'in_progress' || run.status === 'rejected')) {
+            html.push('<div class="claim-row"><button type="button" class="btn-release-pool btn-release-pool-sm" data-release-run-id="' + escapeHtml(run.id) + '">Zurückgeben</button></div>');
           }
           html.push('</div>');
         }
@@ -2701,6 +2781,7 @@
               cur.getAttribute('data-complete-run-id') ||
               cur.getAttribute('data-expand-run-id') ||
               cur.getAttribute('data-claim-task-id') ||
+              cur.getAttribute('data-release-run-id') ||
               cur.getAttribute('data-req-milestone-id') ||
               cur.getAttribute('data-cancel-req-id'))
           ) {
@@ -2730,6 +2811,11 @@
         var claimTaskId = btn.getAttribute('data-claim-task-id');
         if (claimTaskId) {
           handleClaimPoolTask(claimTaskId, btn.getAttribute('data-claim-profile-id'));
+          return;
+        }
+        var releaseRunId = btn.getAttribute('data-release-run-id');
+        if (releaseRunId) {
+          handleReleasePoolTask(releaseRunId);
           return;
         }
         var expandId = btn.getAttribute('data-expand-run-id');

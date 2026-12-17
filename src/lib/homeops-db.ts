@@ -419,6 +419,34 @@ export const homeopsDb = {
     return data as TaskRun;
   },
 
+  async releasePoolTask(taskRunId: string, runDate = getLocalIsoDate()): Promise<boolean> {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      return demoStore.releasePoolTask(taskRunId, runDate);
+    }
+
+    const { data, error } = await supabase.rpc('release_pool_task', {
+      p_task_run_id: taskRunId
+    });
+    if (error) {
+      // Fallback falls Migration 20260106000000 noch nicht eingespielt wurde
+      if (error.code === 'PGRST202' || error.code === '42883') {
+        const { error: delErr } = await supabase
+          .from('task_runs')
+          .delete()
+          .eq('id', taskRunId)
+          .in('status', ['open', 'in_progress', 'rejected'])
+          .eq('reward_granted', false);
+        if (delErr) {
+          throw new Error(`Bonus-Aufgabe konnte nicht zurückgegeben werden: ${delErr.message}`);
+        }
+        return true;
+      }
+      throw new Error(`Bonus-Aufgabe konnte nicht zurückgegeben werden: ${error.message}`);
+    }
+    return Boolean(data);
+  },
+
   async toggleSubtask(taskRunId: string, subtaskId: string, runDate = getLocalIsoDate()): Promise<TaskRun> {
     const supabase = getSupabaseClient();
     if (!supabase) {

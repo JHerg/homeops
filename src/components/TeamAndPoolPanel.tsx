@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Flame, Hand, Sparkles, Trophy, Users } from 'lucide-react';
+import { Flame, Hand, RotateCcw, Sparkles, Trophy, Users } from 'lucide-react';
 import type { DashboardData } from '../types/homeops';
 import {
   getPoolTasksForToday,
@@ -10,25 +10,36 @@ import {
 interface TeamAndPoolPanelProps {
   data: DashboardData;
   onClaimPoolTask: (taskId: string, profileId: string, taskTitle: string, memberName: string) => Promise<void>;
+  onReleasePoolTask: (taskRunId: string, taskTitle: string) => Promise<void>;
   onOpenProfile: (slug: string) => void;
 }
 
 export function TeamAndPoolPanel({
   data,
   onClaimPoolTask,
+  onReleasePoolTask,
   onOpenProfile
 }: TeamAndPoolPanelProps) {
-  const [claimingTaskId, setClaimingTaskId] = useState<string | null>(null);
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const team = getWeeklyTeamStats(data);
   const poolItems = getPoolTasksForToday(data.tasks, data.subtasks, data.taskRuns, data.runDate);
   const profileMap = new Map(data.profiles.map((p) => [p.id, p]));
 
   async function handleClaim(taskId: string, profileId: string, taskTitle: string, memberName: string) {
-    setClaimingTaskId(taskId);
+    setBusyTaskId(taskId);
     try {
       await onClaimPoolTask(taskId, profileId, taskTitle, memberName);
     } finally {
-      setClaimingTaskId(null);
+      setBusyTaskId(null);
+    }
+  }
+
+  async function handleRelease(taskId: string, taskRunId: string, taskTitle: string) {
+    setBusyTaskId(taskId);
+    try {
+      await onReleasePoolTask(taskRunId, taskTitle);
+    } finally {
+      setBusyTaskId(null);
     }
   }
 
@@ -158,13 +169,18 @@ export function TeamAndPoolPanel({
 
         {poolItems.length === 0 ? (
           <div className="small muted">
-            Keine Aufgaben in der Bonus-Börse. Im Eltern-Admin (PIN 1234) lassen sich jederzeit freie Aufgaben anlegen.
+            Keine Aufgaben in der Bonus-Börse. Im Eltern-Admin lassen sich jederzeit freie Aufgaben anlegen.
           </div>
         ) : (
           <div className="stack" style={{ gap: 9 }}>
             {poolItems.map(({ task, subtasks, claimedByProfileId, run }) => {
               const claimer = claimedByProfileId ? profileMap.get(claimedByProfileId) : null;
-              const isBusy = claimingTaskId === task.id;
+              const isBusy = busyTaskId === task.id;
+              const canRelease = Boolean(
+                claimer &&
+                  run &&
+                  (run.status === 'open' || run.status === 'in_progress' || run.status === 'rejected')
+              );
               return (
                 <div key={task.id} className="card-subtle stack" style={{ gap: 7 }}>
                   <div className="row-between">
@@ -175,11 +191,26 @@ export function TeamAndPoolPanel({
                       </div>
                     </div>
                     {claimer ? (
-                      <span className={run?.status === 'approved' ? 'pill live' : 'pill warn'}>
-                        {run?.status === 'approved'
-                          ? `Erledigt (${claimer.display_name})`
-                          : `Übernommen: ${claimer.display_name}`}
-                      </span>
+                      <div className="row" style={{ gap: 6 }}>
+                        <span className={run?.status === 'approved' ? 'pill live' : 'pill warn'}>
+                          {run?.status === 'approved'
+                            ? `Erledigt (${claimer.display_name})`
+                            : run?.status === 'pending_approval'
+                              ? `Wartet auf Freigabe (${claimer.display_name})`
+                              : `Übernommen: ${claimer.display_name}`}
+                        </span>
+                        {canRelease && run && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={isBusy}
+                            onClick={() => void handleRelease(task.id, run.id, task.title)}
+                            title="Aufgabe wieder in die Bonus-Börse zurückgeben"
+                          >
+                            <RotateCcw size={12} /> Zurückgeben
+                          </button>
+                        )}
+                      </div>
                     ) : (
                       <span className="pill live">Frei</span>
                     )}

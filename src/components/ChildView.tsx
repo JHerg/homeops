@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, CheckCheck, CheckCircle2, Clock, Hand, ShieldCheck, Sparkles, Trophy, Zap } from 'lucide-react';
+import { Award, CheckCheck, CheckCircle2, Clock, Hand, RotateCcw, ShieldCheck, Sparkles, Trophy, Zap } from 'lucide-react';
 import type {
   DashboardData,
   Profile,
@@ -28,6 +28,7 @@ interface ChildViewProps {
     approvalMode: 'parent_approval' | 'trust_auto'
   ) => Promise<void>;
   onClaimPoolTask: (taskId: string, profileId: string, taskTitle: string, memberName: string) => Promise<void>;
+  onReleasePoolTask: (taskRunId: string, taskTitle: string) => Promise<void>;
   onStartOrPauseGaming: (profileId: string, startedAt: string | null, pausedSeconds: number) => Promise<void>;
   onFinishGaming: (profileId: string, usedMinutes: number) => Promise<void>;
   onRequestReward: (profile: Profile, milestone: RewardMilestone) => Promise<void>;
@@ -59,6 +60,7 @@ export function ChildView({
   onToggleSubtask,
   onCompleteAllSubtasks,
   onClaimPoolTask,
+  onReleasePoolTask,
   onStartOrPauseGaming,
   onFinishGaming,
   onRequestReward,
@@ -347,30 +349,63 @@ export function ChildView({
                         })}
                       </div>
 
-                      {run && remainingIds.length > 0 && status !== 'approved' && status !== 'overdue_penalized' && (
-                        <div className="row" style={{ justifyContent: 'flex-end' }}>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            disabled={isBusy}
-                            onClick={() =>
-                              onCompleteAllSubtasks(
-                                run.id,
-                                remainingIds,
-                                task.title,
-                                effectiveAuto ? 'trust_auto' : 'parent_approval'
-                              )
-                            }
+                      {(() => {
+                        const canReleasePool = Boolean(
+                          isPoolClaim &&
+                            run &&
+                            (status === 'open' || status === 'in_progress' || status === 'rejected')
+                        );
+                        const canCompleteAll = Boolean(
+                          run &&
+                            remainingIds.length > 0 &&
+                            status !== 'approved' &&
+                            status !== 'overdue_penalized'
+                        );
+                        if (!canReleasePool && !canCompleteAll) return null;
+                        return (
+                          <div
+                            className="row"
+                            style={{
+                              justifyContent: canReleasePool && canCompleteAll ? 'space-between' : canReleasePool ? 'flex-start' : 'flex-end',
+                              gap: 8
+                            }}
                           >
-                            <CheckCheck size={14} />
-                            {isBusy
-                              ? 'Speichere...'
-                              : effectiveAuto
-                                ? 'Alle abhaken & direkt gutschreiben'
-                                : 'Alle abhaken & zur Freigabe senden'}
-                          </button>
-                        </div>
-                      )}
+                            {canReleasePool && run && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                disabled={isBusy}
+                                onClick={() => void onReleasePoolTask(run.id, task.title)}
+                                title="Aufgabe wieder für alle freigeben (ohne Punktabzug)"
+                              >
+                                <RotateCcw size={13} /> Zurück in Bonus-Börse
+                              </button>
+                            )}
+                            {canCompleteAll && run && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-primary"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  onCompleteAllSubtasks(
+                                    run.id,
+                                    remainingIds,
+                                    task.title,
+                                    effectiveAuto ? 'trust_auto' : 'parent_approval'
+                                  )
+                                }
+                              >
+                                <CheckCheck size={14} />
+                                {isBusy
+                                  ? 'Speichere...'
+                                  : effectiveAuto
+                                    ? 'Alle abhaken & direkt gutschreiben'
+                                    : 'Alle abhaken & zur Freigabe senden'}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })}

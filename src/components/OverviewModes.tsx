@@ -19,6 +19,7 @@ interface OverviewModesProps {
   onModeChange: (mode: OverviewMode) => void;
   onOpenProfile: (slug: string) => void;
   onClaimPoolTask: (taskId: string, profileId: string, taskTitle: string, memberName: string) => Promise<void>;
+  onReleasePoolTask: (taskRunId: string, taskTitle: string) => Promise<void>;
   onRequestReward: (profile: Profile, milestone: RewardMilestone) => Promise<void>;
   onCancelRewardRequest: (requestId: string) => Promise<void>;
 }
@@ -48,6 +49,7 @@ export function OverviewModes({
   onModeChange,
   onOpenProfile,
   onClaimPoolTask,
+  onReleasePoolTask,
   onRequestReward,
   onCancelRewardRequest
 }: OverviewModesProps) {
@@ -336,6 +338,7 @@ export function OverviewModes({
           <TeamAndPoolPanel
             data={data}
             onClaimPoolTask={onClaimPoolTask}
+            onReleasePoolTask={onReleasePoolTask}
             onOpenProfile={onOpenProfile}
           />
         </div>
