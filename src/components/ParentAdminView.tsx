@@ -107,14 +107,17 @@ export function ParentAdminView({
   const [taskMandatory, setTaskMandatory] = useState(true);
   const [taskSubtasksText, setTaskSubtasksText] = useState('');
 
-  // Prämien-Formular (Neu & Bearbeiten, inkl. optionaler Spielminuten-Prämie)
+  // Prämien-Formular (Neu & Bearbeiten, inkl. Kind-Zuordnung & optionaler Spielminuten-Prämie)
   const [editingMsId, setEditingMsId] = useState<string | null>(null);
+  const [msProfileId, setMsProfileId] = useState<string>('__all__');
   const [msTitle, setMsTitle] = useState('');
   const [msDesc, setMsDesc] = useState('');
   const [msPoints, setMsPoints] = useState('25');
   const [msGamingMinutes, setMsGamingMinutes] = useState('0');
 
-  // Eskalations-Formular
+  // Eskalations-Formular (Neu & Bearbeiten, inkl. Kind-Zuordnung)
+  const [editingEscId, setEditingEscId] = useState<string | null>(null);
+  const [escProfileId, setEscProfileId] = useState<string>('__all__');
   const [escLabel, setEscLabel] = useState('');
   const [escTarget, setEscTarget] = useState('');
   const [escThreshold, setEscThreshold] = useState('-15');
@@ -165,6 +168,7 @@ export function ParentAdminView({
   }
 
   const profileMap = new Map(data.profiles.map((p) => [p.id, p]));
+  const childProfiles = data.profiles.filter((p) => p.role === 'child');
   const taskMap = new Map(data.tasks.map((t) => [t.id, t]));
   const pendingRewardRequests = data.rewardRequests.filter((r) => r.status === 'pending');
   const totalPendingQueue = data.pendingApprovals.length + pendingRewardRequests.length;
@@ -287,6 +291,7 @@ export function ParentAdminView({
 
   function startEditMilestone(m: RewardMilestone) {
     setEditingMsId(m.id);
+    setMsProfileId(m.profile_id ?? '__all__');
     setMsTitle(m.title);
     setMsDesc(m.description ?? '');
     setMsPoints(String(m.points_required));
@@ -295,6 +300,7 @@ export function ParentAdminView({
 
   function resetMilestoneForm() {
     setEditingMsId(null);
+    setMsProfileId('__all__');
     setMsTitle('');
     setMsDesc('');
     setMsPoints('25');
@@ -309,6 +315,7 @@ export function ParentAdminView({
     const existing = editingMsId ? data.milestones.find((m) => m.id === editingMsId) : null;
     await onSaveMilestone({
       id: editingMsId ?? undefined,
+      profile_id: msProfileId === '__all__' ? null : msProfileId,
       title: msTitle.trim(),
       description: msDesc.trim() || null,
       points_required: pts,
@@ -318,21 +325,45 @@ export function ParentAdminView({
     resetMilestoneForm();
   }
 
+  function startEditEscalation(r: DashboardData['escalationRules'][number]) {
+    setEditingEscId(r.id);
+    setEscProfileId(r.profile_id ?? '__all__');
+    setEscLabel(r.label);
+    setEscTarget(r.affected_target);
+    setEscThreshold(String(r.threshold_points));
+    setEscBlocksGaming(r.blocks_gaming);
+    setEscLockTpl(r.lock_template);
+    setEscUnlockTpl(r.unlock_template);
+  }
+
+  function resetEscalationForm() {
+    setEditingEscId(null);
+    setEscProfileId('__all__');
+    setEscLabel('');
+    setEscTarget('');
+    setEscThreshold('-15');
+    setEscBlocksGaming(false);
+    setEscLockTpl('Family Link / Gemini: Sperre {target} für {name} (Stand: {balance} Pkt.).');
+    setEscUnlockTpl('Family Link / Gemini: Entsperre {target} für {name} wieder (Stand: {balance} Pkt.).');
+  }
+
   async function handleEscalationSubmit(e: FormEvent) {
     e.preventDefault();
     const threshold = Number(escThreshold);
     if (!escLabel.trim() || !escTarget.trim() || !(threshold < 0)) return;
+    const existing = editingEscId ? data.escalationRules.find((r) => r.id === editingEscId) : null;
     await onSaveEscalation({
+      id: editingEscId ?? undefined,
+      profile_id: escProfileId === '__all__' ? null : escProfileId,
       label: escLabel.trim(),
       affected_target: escTarget.trim(),
       threshold_points: threshold,
       blocks_gaming: escBlocksGaming,
       lock_template: escLockTpl.replaceAll('{target}', escTarget.trim()),
       unlock_template: escUnlockTpl.replaceAll('{target}', escTarget.trim()),
-      sort_order: data.escalationRules.length + 1
+      sort_order: existing ? existing.sort_order : data.escalationRules.length + 1
     });
-    setEscLabel('');
-    setEscTarget('');
+    resetEscalationForm();
   }
 
   return (
@@ -946,39 +977,48 @@ export function ParentAdminView({
               Alle aktiven Prämien können von Helene &amp; Jacob direkt angefragt werden (Freigabe erfolgt hier unter <strong>Abnahme-Warteschlange</strong>).
             </div>
             <div className="stack" style={{ gap: 8 }}>
-              {data.milestones.map((m) => (
-                <div key={m.id} className="card-subtle row-between">
-                  <div>
-                    <div className="row" style={{ gap: 6 }}>
-                      <strong>{m.points_required} Pkt. – {m.title}</strong>
-                      {(Number(m.reward_gaming_minutes) || 0) > 0 && (
-                        <span className="pill live tabular">
-                          <Gamepad2 size={11} /> +{m.reward_gaming_minutes} Min.
+              {data.milestones.map((m) => {
+                const scopedProf = m.profile_id ? profileMap.get(m.profile_id) : null;
+                return (
+                  <div key={m.id} className="card-subtle row-between">
+                    <div>
+                      <div className="row" style={{ gap: 6 }}>
+                        <strong>{m.points_required} Pkt. – {m.title}</strong>
+                        <span
+                          className="pill"
+                          style={scopedProf ? { borderColor: scopedProf.accent_color } : undefined}
+                        >
+                          {scopedProf ? scopedProf.display_name : 'Alle Kinder'}
                         </span>
-                      )}
+                        {(Number(m.reward_gaming_minutes) || 0) > 0 && (
+                          <span className="pill live tabular">
+                            <Gamepad2 size={11} /> +{m.reward_gaming_minutes} Min.
+                          </span>
+                        )}
+                      </div>
+                      {m.description && <div className="small muted">{m.description}</div>}
                     </div>
-                    {m.description && <div className="small muted">{m.description}</div>}
+                    <div className="row" style={{ gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => startEditMilestone(m)}
+                        title="Prämie bearbeiten"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={() => onDeleteMilestone(m.id)}
+                        title="Prämie löschen"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
-                  <div className="row" style={{ gap: 6 }}>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => startEditMilestone(m)}
-                      title="Prämie bearbeiten"
-                    >
-                      <Pencil size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-danger"
-                      onClick={() => onDeleteMilestone(m.id)}
-                      title="Prämie löschen"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <hr className="divider" />
@@ -1012,14 +1052,27 @@ export function ParentAdminView({
                   </button>
                 ))}
               </div>
-              <div>
-                <label className="label">Prämien-Titel</label>
-                <input
-                  className="input"
-                  value={msTitle}
-                  onChange={(e) => setMsTitle(e.target.value)}
-                  placeholder="z. B. Süßigkeiten nach Wahl oder +15 Spielminuten"
-                />
+              <div className="grid-2">
+                <div>
+                  <label className="label">Prämien-Titel</label>
+                  <input
+                    className="input"
+                    value={msTitle}
+                    onChange={(e) => setMsTitle(e.target.value)}
+                    placeholder="z. B. Süßigkeiten nach Wahl oder +15 Spielminuten"
+                  />
+                </div>
+                <div>
+                  <label className="label">Gilt für</label>
+                  <select className="select" value={msProfileId} onChange={(e) => setMsProfileId(e.target.value)}>
+                    <option value="__all__">Alle Kinder</option>
+                    {childProfiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.display_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div className="grid-2">
                 <div>
@@ -1047,24 +1100,74 @@ export function ParentAdminView({
 
           <div className="card stack">
             <h3 className="card-title">Eskalationsstufen verwalten</h3>
+            <div className="small muted">
+              Stufen können global (<strong>Alle Kinder</strong>) oder gezielt nur für <strong>Helene</strong> bzw. <strong>Jacob</strong> gelten.
+            </div>
             <div className="stack" style={{ gap: 8 }}>
-              {data.escalationRules.map((r) => (
-                <div key={r.id} className="card-subtle row-between">
-                  <div>
-                    <strong>≤ {r.threshold_points} Pkt. – {r.label}</strong>
-                    <div className="small muted">
-                      Ziel: {r.affected_target} {r.blocks_gaming ? '· Sperrt Konsole/Timer' : ''}
+              {data.escalationRules.map((r) => {
+                const scopedProf = r.profile_id ? profileMap.get(r.profile_id) : null;
+                return (
+                  <div key={r.id} className="card-subtle row-between">
+                    <div>
+                      <div className="row" style={{ gap: 6 }}>
+                        <strong>≤ {r.threshold_points} Pkt. – {r.label}</strong>
+                        <span
+                          className="pill"
+                          style={scopedProf ? { borderColor: scopedProf.accent_color } : undefined}
+                        >
+                          {scopedProf ? scopedProf.display_name : 'Alle Kinder'}
+                        </span>
+                      </div>
+                      <div className="small muted">
+                        Ziel: {r.affected_target} {r.blocks_gaming ? '· Sperrt Konsole/Timer' : ''}
+                      </div>
+                    </div>
+                    <div className="row" style={{ gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => startEditEscalation(r)}
+                        title="Eskalationsstufe bearbeiten"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={() => onDeleteEscalation(r.id)}
+                        title="Eskalationsstufe löschen"
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
                   </div>
-                  <button type="button" className="btn btn-sm btn-danger" onClick={() => onDeleteEscalation(r.id)}>
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <hr className="divider" />
             <form className="stack" onSubmit={handleEscalationSubmit}>
+              <div className="row-between">
+                <strong className="small">
+                  {editingEscId ? 'Eskalationsstufe bearbeiten' : 'Neue Eskalationsstufe anlegen'}
+                </strong>
+                {editingEscId && (
+                  <button type="button" className="btn btn-sm" onClick={resetEscalationForm}>
+                    Abbrechen
+                  </button>
+                )}
+              </div>
+              <div>
+                <label className="label">Gilt für</label>
+                <select className="select" value={escProfileId} onChange={(e) => setEscProfileId(e.target.value)}>
+                  <option value="__all__">Alle Kinder</option>
+                  {childProfiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.display_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="grid-2">
                 <div>
                   <label className="label">Bezeichnung</label>
@@ -1094,7 +1197,8 @@ export function ParentAdminView({
                 <input className="input" value={escUnlockTpl} onChange={(e) => setEscUnlockTpl(e.target.value)} />
               </div>
               <button type="submit" className="btn btn-primary">
-                <Plus size={14} /> Eskalationsstufe hinzufügen
+                {editingEscId ? <Check size={14} /> : <Plus size={14} />}
+                {editingEscId ? 'Eskalationsstufe aktualisieren' : 'Eskalationsstufe hinzufügen'}
               </button>
             </form>
           </div>

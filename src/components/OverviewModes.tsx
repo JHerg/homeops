@@ -4,6 +4,7 @@ import {
   buildTasksWithRunsForProfile,
   getActiveEscalations,
   getIsoWeekdayFromIsoDate,
+  getMilestonesForProfile,
   getProfileRank
 } from '../lib/homeops-db';
 import { TeamAndPoolPanel } from './TeamAndPoolPanel';
@@ -33,9 +34,7 @@ const WEEKDAYS = [
 ];
 
 function getNextMilestoneInfo(profile: Profile, data: DashboardData) {
-  const sorted = data.milestones
-    .filter((m) => m.is_active)
-    .sort((a, b) => a.points_required - b.points_required);
+  const sorted = getMilestonesForProfile(profile.id, data.milestones);
   const next = sorted.find((m) => m.points_required > profile.savings_points_balance) ?? sorted[sorted.length - 1] ?? null;
   if (!next) return null;
   const pct = Math.max(0, Math.min(100, Math.round((profile.savings_points_balance / next.points_required) * 100)));
@@ -119,7 +118,7 @@ export function OverviewModes({
                 const dayPct = totalSubtasks > 0 ? Math.round((doneSubtasks / totalSubtasks) * 100) : 0;
                 const doneTasks = items.filter((i) => i.run?.status === 'approved').length;
                 const pendingTasks = items.filter((i) => i.run?.status === 'pending_approval').length;
-                const activeEsc = getActiveEscalations(prof.savings_points_balance, data.escalationRules);
+                const activeEsc = getActiveEscalations(prof.savings_points_balance, data.escalationRules, prof.id);
                 const nextMs = getNextMilestoneInfo(prof, data);
                 const rank = getProfileRank(prof);
 

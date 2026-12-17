@@ -33,20 +33,45 @@ export { getLocalIsoDate, getIsoWeekdayFromIsoDate, shiftIsoDate };
 // Pure Domain & Gamification Helpers (altersgerecht & sachlich)
 // ============================================================================
 
-export function getActiveEscalations(
-  savingsBalance: number,
+export function getEscalationsForProfile(
+  profileId: string,
   rules: EscalationRule[]
 ): EscalationRule[] {
   return rules
-    .filter((r) => r.is_active && savingsBalance <= r.threshold_points)
+    .filter((r) => r.is_active && (r.profile_id === null || r.profile_id === profileId))
+    .sort((a, b) => b.threshold_points - a.threshold_points);
+}
+
+export function getMilestonesForProfile(
+  profileId: string,
+  milestones: RewardMilestone[]
+): RewardMilestone[] {
+  return milestones
+    .filter((m) => m.is_active && (m.profile_id === null || m.profile_id === profileId))
+    .sort((a, b) => a.points_required - b.points_required);
+}
+
+export function getActiveEscalations(
+  savingsBalance: number,
+  rules: EscalationRule[],
+  profileId?: string
+): EscalationRule[] {
+  return rules
+    .filter(
+      (r) =>
+        r.is_active &&
+        (!profileId || r.profile_id === null || r.profile_id === profileId) &&
+        savingsBalance <= r.threshold_points
+    )
     .sort((a, b) => a.threshold_points - b.threshold_points);
 }
 
 export function isGamingBlockedByEscalation(
   savingsBalance: number,
-  rules: EscalationRule[]
+  rules: EscalationRule[],
+  profileId?: string
 ): EscalationRule | null {
-  const active = getActiveEscalations(savingsBalance, rules);
+  const active = getActiveEscalations(savingsBalance, rules, profileId);
   return active.find((r) => r.blocks_gaming) ?? null;
 }
 
@@ -343,9 +368,14 @@ export const homeopsDb = {
       ...p,
       role: p.role === 'parent' ? 'parent' : 'child'
     }));
-    const milestones: RewardMilestone[] = ((milestonesRes.data ?? []) as Array<RewardMilestone & { reward_gaming_minutes?: number }>).map((m) => ({
+    const milestones: RewardMilestone[] = ((milestonesRes.data ?? []) as Array<RewardMilestone & { reward_gaming_minutes?: number; profile_id?: string | null }>).map((m) => ({
       ...m,
+      profile_id: m.profile_id ?? null,
       reward_gaming_minutes: Number(m.reward_gaming_minutes) || 0
+    }));
+    const escalationRules: EscalationRule[] = ((escalationsRes.data ?? []) as Array<EscalationRule & { profile_id?: string | null }>).map((r) => ({
+      ...r,
+      profile_id: r.profile_id ?? null
     }));
     const rewardRequests: RewardRequest[] = rewardReqRes.error
       ? []
@@ -362,7 +392,7 @@ export const homeopsDb = {
       pendingApprovals: (pendingRes.data ?? []) as TaskRun[],
       milestones,
       rewardRequests,
-      escalationRules: (escalationsRes.data ?? []) as EscalationRule[],
+      escalationRules,
       ledger: (ledgerRes.data ?? []) as PointLedgerEntry[],
       settings: parseSettings(settingsRes.data as Array<{ key: string; value: string }> | null)
     };
@@ -703,6 +733,7 @@ export const homeopsDb = {
       return demoStore.upsertMilestone(input, runDate);
     }
     const payload = {
+      profile_id: input.profile_id ?? null,
       title: input.title.trim(),
       description: input.description?.trim() || null,
       points_required: input.points_required,
@@ -738,6 +769,7 @@ export const homeopsDb = {
       return demoStore.upsertEscalationRule(input, runDate);
     }
     const payload = {
+      profile_id: input.profile_id ?? null,
       label: input.label.trim(),
       affected_target: input.affected_target.trim(),
       threshold_points: input.threshold_points,

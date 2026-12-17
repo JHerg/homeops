@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, Check, Copy, ShieldAlert } from 'lucide-react';
 import type { EscalationRule, Profile } from '../types/homeops';
-import { getActiveEscalations, renderEscalationTemplate } from '../lib/homeops-db';
+import { getActiveEscalations, getEscalationsForProfile, renderEscalationTemplate } from '../lib/homeops-db';
 
 interface EscalationPanelProps {
   profile: Profile;
@@ -16,8 +16,9 @@ export function EscalationPanel({
 }: EscalationPanelProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const activeRules = getActiveEscalations(profile.savings_points_balance, rules);
-  const visibleRules = showAllTemplates ? rules.filter((r) => r.is_active) : activeRules;
+  const applicableRules = getEscalationsForProfile(profile.id, rules);
+  const activeRules = getActiveEscalations(profile.savings_points_balance, rules, profile.id);
+  const visibleRules = showAllTemplates ? applicableRules : activeRules;
 
   async function copyText(id: string, text: string) {
     try {
@@ -66,6 +67,11 @@ export function EscalationPanel({
                 {isActive && <AlertTriangle size={15} color="#f87171" />}
                 <strong>{rule.label}</strong>
                 <span className="pill">≤ {rule.threshold_points} Pkt.</span>
+                {rule.profile_id === profile.id && (
+                  <span className="pill" style={{ borderColor: profile.accent_color }}>
+                    Nur {profile.display_name}
+                  </span>
+                )}
                 {rule.blocks_gaming && <span className="pill danger">Sperrt Konsole/Timer</span>}
               </div>
               <span className={isActive ? 'pill danger' : 'pill'}>

@@ -578,17 +578,18 @@ function buildInitialDemoState(today: string): DemoState {
     subtasks,
     taskRuns: [...historicalRuns, ...todayRuns],
     milestones: [
-      { id: '35555555-5555-4555-8555-555555555501', title: '+15 Spielminuten', description: '10 Sparpunkte gegen 15 Extra-Spielminuten eintauschen', points_required: 10, reward_gaming_minutes: 15, sort_order: 0, is_active: true },
-      { id: '35555555-5555-4555-8555-555555555502', title: '+30 Spielminuten', description: '18 Sparpunkte gegen 30 Extra-Spielminuten eintauschen', points_required: 18, reward_gaming_minutes: 30, sort_order: 1, is_active: true },
-      { id: '31111111-1111-4111-8111-111111111111', title: 'Süßigkeiten nach Wahl', description: 'Freie Auswahl beim nächsten Einkauf', points_required: 20, reward_gaming_minutes: 0, sort_order: 2, is_active: true },
-      { id: '32222222-2222-4222-8222-222222222222', title: 'Essen nach Wahl', description: 'Wunschgericht für die Familie bestimmen', points_required: 35, reward_gaming_minutes: 0, sort_order: 3, is_active: true },
-      { id: '33333333-3333-4333-8333-333333333333', title: 'Familienfilm', description: 'Filmabend inkl. Wunschfilm & Snacks', points_required: 50, reward_gaming_minutes: 0, sort_order: 4, is_active: true },
-      { id: '34444444-4444-4444-8444-344444444444', title: 'Wunsch-Ausflug', description: 'Gemeinsamer Tagesausflug nach Wahl', points_required: 100, reward_gaming_minutes: 0, sort_order: 5, is_active: true }
+      { id: '35555555-5555-4555-8555-555555555501', profile_id: null, title: '+15 Spielminuten', description: '10 Sparpunkte gegen 15 Extra-Spielminuten eintauschen', points_required: 10, reward_gaming_minutes: 15, sort_order: 0, is_active: true },
+      { id: '35555555-5555-4555-8555-555555555502', profile_id: null, title: '+30 Spielminuten', description: '18 Sparpunkte gegen 30 Extra-Spielminuten eintauschen', points_required: 18, reward_gaming_minutes: 30, sort_order: 1, is_active: true },
+      { id: '31111111-1111-4111-8111-111111111111', profile_id: null, title: 'Süßigkeiten nach Wahl', description: 'Freie Auswahl beim nächsten Einkauf', points_required: 20, reward_gaming_minutes: 0, sort_order: 2, is_active: true },
+      { id: '32222222-2222-4222-8222-222222222222', profile_id: null, title: 'Essen nach Wahl', description: 'Wunschgericht für die Familie bestimmen', points_required: 35, reward_gaming_minutes: 0, sort_order: 3, is_active: true },
+      { id: '33333333-3333-4333-8333-333333333333', profile_id: null, title: 'Familienfilm', description: 'Filmabend inkl. Wunschfilm & Snacks', points_required: 50, reward_gaming_minutes: 0, sort_order: 4, is_active: true },
+      { id: '34444444-4444-4444-8444-344444444444', profile_id: null, title: 'Wunsch-Ausflug', description: 'Gemeinsamer Tagesausflug nach Wahl', points_required: 100, reward_gaming_minutes: 0, sort_order: 5, is_active: true }
     ],
     rewardRequests: [],
     escalationRules: [
       {
         id: '41111111-1111-4111-8111-111111111111',
+        profile_id: null,
         label: 'Stufe 1: WhatsApp gesperrt',
         affected_target: 'WhatsApp',
         threshold_points: -10,
@@ -600,6 +601,7 @@ function buildInitialDemoState(today: string): DemoState {
       },
       {
         id: '42222222-2222-4222-8222-222222222222',
+        profile_id: null,
         label: 'Stufe 2: Snapchat gesperrt',
         affected_target: 'Snapchat',
         threshold_points: -20,
@@ -611,6 +613,7 @@ function buildInitialDemoState(today: string): DemoState {
       },
       {
         id: '43333333-3333-4333-8333-333333333333',
+        profile_id: null,
         label: 'Stufe 3: iPad & Konsole gesperrt',
         affected_target: 'iPad & Konsole',
         threshold_points: -30,
@@ -677,7 +680,12 @@ function loadDemoState(runDate: string): DemoState {
       }
       parsed.milestones = (parsed.milestones ?? []).map((m) => ({
         ...m,
+        profile_id: m.profile_id ?? null,
         reward_gaming_minutes: Number(m.reward_gaming_minutes) || 0
+      }));
+      parsed.escalationRules = (parsed.escalationRules ?? []).map((r) => ({
+        ...r,
+        profile_id: r.profile_id ?? null
       }));
       ensureRunsInState(parsed, runDate);
       return parsed;
@@ -997,6 +1005,9 @@ export const demoStore = {
     if (!profile) throw new Error('Profil nicht gefunden');
     const milestone = state.milestones.find((m) => m.id === milestoneId && m.is_active);
     if (!milestone) throw new Error('Prämie nicht gefunden');
+    if (milestone.profile_id !== null && milestone.profile_id !== profileId) {
+      throw new Error('Diese Prämie gilt nur für ein anderes Familienmitglied.');
+    }
 
     const reserved = state.rewardRequests
       .filter((r) => r.profile_id === profileId && r.status === 'pending')
@@ -1154,6 +1165,7 @@ export const demoStore = {
       const m = state.milestones.find((item) => item.id === input.id);
       if (!m) throw new Error('Meilenstein nicht gefunden');
       Object.assign(m, {
+        profile_id: input.profile_id ?? null,
         title: input.title,
         description: input.description ?? null,
         points_required: input.points_required,
@@ -1166,6 +1178,7 @@ export const demoStore = {
     }
     const created: RewardMilestone = {
       id: uid(),
+      profile_id: input.profile_id ?? null,
       title: input.title,
       description: input.description ?? null,
       points_required: input.points_required,
@@ -1189,12 +1202,16 @@ export const demoStore = {
     if (input.id) {
       const r = state.escalationRules.find((item) => item.id === input.id);
       if (!r) throw new Error('Eskalationsregel nicht gefunden');
-      Object.assign(r, input);
+      Object.assign(r, {
+        ...input,
+        profile_id: input.profile_id ?? null
+      });
       saveDemoState(state);
       return r;
     }
     const created: EscalationRule = {
       id: uid(),
+      profile_id: input.profile_id ?? null,
       label: input.label,
       affected_target: input.affected_target,
       threshold_points: input.threshold_points,

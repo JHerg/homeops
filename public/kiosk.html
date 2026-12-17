@@ -1653,18 +1653,18 @@
         }
 
         state.escalationRules = [
-          { id: 'e1', label: 'Stufe 1: WhatsApp gesperrt', affected_target: 'WhatsApp', threshold_points: -10, blocks_gaming: false },
-          { id: 'e2', label: 'Stufe 2: Snapchat gesperrt', affected_target: 'Snapchat', threshold_points: -20, blocks_gaming: false },
-          { id: 'e3', label: 'Stufe 3: iPad & Konsole gesperrt', affected_target: 'iPad & Konsole', threshold_points: -30, blocks_gaming: true }
+          { id: 'e1', profile_id: null, label: 'Stufe 1: WhatsApp gesperrt', affected_target: 'WhatsApp', threshold_points: -10, blocks_gaming: false },
+          { id: 'e2', profile_id: null, label: 'Stufe 2: Snapchat gesperrt', affected_target: 'Snapchat', threshold_points: -20, blocks_gaming: false },
+          { id: 'e3', profile_id: null, label: 'Stufe 3: iPad & Konsole gesperrt', affected_target: 'iPad & Konsole', threshold_points: -30, blocks_gaming: true }
         ];
 
         state.milestones = [
-          { id: 'm0a', title: '+15 Spielminuten', points_required: 10, reward_gaming_minutes: 15 },
-          { id: 'm0b', title: '+30 Spielminuten', points_required: 18, reward_gaming_minutes: 30 },
-          { id: 'm1', title: 'Süßigkeiten nach Wahl', points_required: 20, reward_gaming_minutes: 0 },
-          { id: 'm2', title: 'Essen nach Wahl', points_required: 35, reward_gaming_minutes: 0 },
-          { id: 'm3', title: 'Familienfilm', points_required: 50, reward_gaming_minutes: 0 },
-          { id: 'm4', title: 'Wunsch-Ausflug', points_required: 100, reward_gaming_minutes: 0 }
+          { id: 'm0a', profile_id: null, title: '+15 Spielminuten', points_required: 10, reward_gaming_minutes: 15 },
+          { id: 'm0b', profile_id: null, title: '+30 Spielminuten', points_required: 18, reward_gaming_minutes: 30 },
+          { id: 'm1', profile_id: null, title: 'Süßigkeiten nach Wahl', points_required: 20, reward_gaming_minutes: 0 },
+          { id: 'm2', profile_id: null, title: 'Essen nach Wahl', points_required: 35, reward_gaming_minutes: 0 },
+          { id: 'm3', profile_id: null, title: 'Familienfilm', points_required: 50, reward_gaming_minutes: 0 },
+          { id: 'm4', profile_id: null, title: 'Wunsch-Ausflug', points_required: 100, reward_gaming_minutes: 0 }
         ];
         state.rewardRequests = [];
 
@@ -2023,11 +2023,42 @@
         return sum;
       }
 
+      function appliesToProfile(item, profileId) {
+        if (!item) return false;
+        return !item.profile_id || item.profile_id === profileId;
+      }
+
+      function getMilestonesForProfile(profileId) {
+        var list = [];
+        var i;
+        for (i = 0; i < state.milestones.length; i++) {
+          if (appliesToProfile(state.milestones[i], profileId)) {
+            list.push(state.milestones[i]);
+          }
+        }
+        return list;
+      }
+
+      function getEscalationsForProfile(profileId) {
+        var list = [];
+        var i;
+        for (i = 0; i < state.escalationRules.length; i++) {
+          if (appliesToProfile(state.escalationRules[i], profileId)) {
+            list.push(state.escalationRules[i]);
+          }
+        }
+        return list;
+      }
+
       function handleRequestReward(profileId, milestoneId) {
         if (!profileId || !milestoneId || state.savingRunId) return;
         var prof = findProfileById(profileId);
         var ms = findMilestoneById(milestoneId);
         if (!prof || !ms) return;
+        if (!appliesToProfile(ms, profileId)) {
+          showToast('Diese Prämie gilt nur für ein anderes Kind.', true);
+          return;
+        }
 
         var reserved = getReservedPointsForProfile(profileId);
         var available = (prof.savings_points_balance || 0) - reserved;
@@ -2106,11 +2137,12 @@
         );
       }
 
-      function getActiveEscalationsForBalance(balance) {
+      function getActiveEscalationsForBalance(balance, profileId) {
         var active = [];
         var i, rule;
         for (i = 0; i < state.escalationRules.length; i++) {
           rule = state.escalationRules[i];
+          if (profileId && !appliesToProfile(rule, profileId)) continue;
           if (balance <= rule.threshold_points) active.push(rule);
         }
         return active;
@@ -2159,7 +2191,7 @@
         for (i = 0; i < state.profiles.length; i++) {
           prof = state.profiles[i];
           if (prof.role === 'parent') continue;
-          esc = getActiveEscalationsForBalance(prof.savings_points_balance);
+          esc = getActiveEscalationsForBalance(prof.savings_points_balance, prof.id);
           if (esc.length > 0) {
             alertParts.push(prof.display_name + ' ' + prof.savings_points_balance + ' Pkt. (' + esc[0].affected_target + ')');
           }
@@ -2200,7 +2232,7 @@
 
         var isParent = profile.role === 'parent';
         var dow = getTodayIsoWeekday();
-        var activeEscalations = isParent ? [] : getActiveEscalationsForBalance(profile.savings_points_balance);
+        var activeEscalations = isParent ? [] : getActiveEscalationsForBalance(profile.savings_points_balance, profile.id);
         var gamingLocked = false;
         var i, j, t, run, subs, doneCount, pct, meta, sub, isChecked, isDisabled;
         var totalDaySubs = 0;
@@ -2467,11 +2499,12 @@
         for (i = 0; i < children.length; i++) {
           prof = children[i];
           bal = prof.savings_points_balance || 0;
+          var profMilestones = getMilestonesForProfile(prof.id);
           nextMs = null;
-          for (j = 0; j < state.milestones.length; j++) {
-            if (state.milestones[j].points_required > bal) { nextMs = state.milestones[j]; break; }
+          for (j = 0; j < profMilestones.length; j++) {
+            if (profMilestones[j].points_required > bal) { nextMs = profMilestones[j]; break; }
           }
-          if (!nextMs && state.milestones.length > 0) nextMs = state.milestones[state.milestones.length - 1];
+          if (!nextMs && profMilestones.length > 0) nextMs = profMilestones[profMilestones.length - 1];
 
           pct = nextMs ? Math.max(0, Math.min(100, Math.round((bal / nextMs.points_required) * 100))) : 0;
           missing = nextMs ? Math.max(0, nextMs.points_required - bal) : 0;
@@ -2579,22 +2612,31 @@
             }
           }
 
+          var profMilestones = getMilestonesForProfile(prof.id);
+          var profRules = getEscalationsForProfile(prof.id);
+
           html.push('<div class="side-section-sub" style="margin-bottom: 6px; text-transform: uppercase;">Prämien &amp; Meilensteine (ohne PIN anfragen)</div>');
-          for (j = 0; j < state.milestones.length; j++) {
-            ms = state.milestones[j];
+          for (j = 0; j < profMilestones.length; j++) {
+            ms = profMilestones[j];
             mins = Number(ms.reward_gaming_minutes) || 0;
             pct = Math.max(0, Math.min(100, Math.round((bal / ms.points_required) * 100)));
             canReq = available >= ms.points_required;
             blockedByRes = (bal >= ms.points_required) && !canReq;
             missing = Math.max(0, ms.points_required - available);
-            html.push('<div class="ms-card"><div class="ms-row"><span class="ms-name">' + ms.points_required + ' Pkt. · ' + escapeHtml(ms.title) + (mins > 0 ? (' (+' + mins + ' Min.)') : '') + '</span><span class="ms-target">' + (canReq ? 'Verfügbar' : (blockedByRes ? ('Reserviert (frei: ' + available + ' Pkt.)') : ('noch ' + missing + ' Pkt.'))) + '</span></div><div class="progress-track" style="margin-bottom: 0;"><div class="progress-fill' + (canReq ? ' is-done' : '') + '" style="width: ' + pct + '%;"></div></div>');
+            html.push('<div class="ms-card"><div class="ms-row"><span class="ms-name">' + ms.points_required + ' Pkt. · ' + escapeHtml(ms.title) + (mins > 0 ? (' (+' + mins + ' Min.)') : '') + (ms.profile_id ? (' · Nur ' + escapeHtml(prof.display_name)) : '') + '</span><span class="ms-target">' + (canReq ? 'Verfügbar' : (blockedByRes ? ('Reserviert (frei: ' + available + ' Pkt.)') : ('noch ' + missing + ' Pkt.'))) + '</span></div><div class="progress-track" style="margin-bottom: 0;"><div class="progress-fill' + (canReq ? ' is-done' : '') + '" style="width: ' + pct + '%;"></div></div>');
             html.push('<div class="ms-action-row"><span class="side-section-sub">' + (canReq ? 'Eltern geben im Admin frei' : (blockedByRes ? 'Punkte bereits in offener Anfrage' : 'Weiter Punkte sammeln')) + '</span><button type="button" class="btn-request-reward" data-req-profile-id="' + escapeHtml(prof.id) + '" data-req-milestone-id="' + escapeHtml(ms.id) + '"' + (canReq ? '' : ' disabled="disabled"') + '>Anfragen</button></div></div>');
           }
+          if (profMilestones.length === 0) {
+            html.push('<div class="empty-note">Keine Prämien hinterlegt.</div>');
+          }
           html.push('<div class="side-section-sub" style="margin: 12px 0 6px 0; text-transform: uppercase;">Eskalationsstufen (Minus-Konto)</div>');
-          for (j = 0; j < state.escalationRules.length; j++) {
-            rule = state.escalationRules[j];
+          for (j = 0; j < profRules.length; j++) {
+            rule = profRules[j];
             triggered = bal <= rule.threshold_points;
-            html.push('<div class="esc-row-card' + (triggered ? ' is-triggered' : '') + '"><div><div class="ms-name">' + escapeHtml(rule.label) + '</div><div class="side-section-sub">Grenze: ' + rule.threshold_points + ' Pkt. · Ziel: ' + escapeHtml(rule.affected_target) + '</div></div><span class="badge ' + (triggered ? 'badge-rejected' : 'badge-open') + '">' + (triggered ? 'Aktiv' : 'Inaktiv') + '</span></div>');
+            html.push('<div class="esc-row-card' + (triggered ? ' is-triggered' : '') + '"><div><div class="ms-name">' + escapeHtml(rule.label) + (rule.profile_id ? (' · Nur ' + escapeHtml(prof.display_name)) : '') + '</div><div class="side-section-sub">Grenze: ' + rule.threshold_points + ' Pkt. · Ziel: ' + escapeHtml(rule.affected_target) + '</div></div><span class="badge ' + (triggered ? 'badge-rejected' : 'badge-open') + '">' + (triggered ? 'Aktiv' : 'Inaktiv') + '</span></div>');
+          }
+          if (profRules.length === 0) {
+            html.push('<div class="empty-note">Keine Eskalationsstufen für ' + escapeHtml(prof.display_name) + ' aktiv.</div>');
           }
           html.push('</div></div></div>');
         }

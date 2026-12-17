@@ -31,8 +31,8 @@ export function GamingTimerCard({
   const [saving, setSaving] = useState(false);
 
   const blockingRule = useMemo(
-    () => isGamingBlockedByEscalation(profile.savings_points_balance, escalationRules),
-    [profile.savings_points_balance, escalationRules]
+    () => isGamingBlockedByEscalation(profile.savings_points_balance, escalationRules, profile.id),
+    [profile.id, profile.savings_points_balance, escalationRules]
   );
 
   const isRunning = Boolean(profile.active_gaming_started_at) && !blockingRule;

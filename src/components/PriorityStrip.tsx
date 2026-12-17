@@ -29,7 +29,7 @@ export function PriorityStrip({
     .filter((p) => p.role === 'child')
     .map((p) => ({
       profile: p,
-      rules: getActiveEscalations(p.savings_points_balance, data.escalationRules)
+      rules: getActiveEscalations(p.savings_points_balance, data.escalationRules, p.id)
     }))
     .filter((item) => item.rules.length > 0);
 

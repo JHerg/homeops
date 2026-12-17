@@ -99,6 +99,7 @@ export type RewardRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancell
 
 export interface RewardMilestone {
   id: string;
+  profile_id: string | null; // null = gilt für alle Kinder
   title: string;
   description: string | null;
   points_required: number;
@@ -123,6 +124,7 @@ export interface RewardRequest {
 
 export interface EscalationRule {
   id: string;
+  profile_id: string | null; // null = gilt für alle Kinder
   label: string;
   affected_target: string;
   threshold_points: number;
@@ -188,6 +190,7 @@ export interface TaskInput {
 
 export interface MilestoneInput {
   id?: string;
+  profile_id?: string | null;
   title: string;
   description?: string | null;
   points_required: number;
@@ -198,6 +201,7 @@ export interface MilestoneInput {
 
 export interface EscalationRuleInput {
   id?: string;
+  profile_id?: string | null;
   label: string;
   affected_target: string;
   threshold_points: number;

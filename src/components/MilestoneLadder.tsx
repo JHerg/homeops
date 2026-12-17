@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Award, CheckCircle2, Clock, Flame, Gamepad2, Gift, XCircle } from 'lucide-react';
 import type { Profile, RewardMilestone, RewardRequest } from '../types/homeops';
-import { getReservedPointsForProfile } from '../lib/homeops-db';
+import { getMilestonesForProfile, getReservedPointsForProfile } from '../lib/homeops-db';
 
 interface MilestoneLadderProps {
   profile: Profile;
@@ -25,9 +25,7 @@ export function MilestoneLadder({
 }: MilestoneLadderProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const activeMilestones = milestones
-    .filter((m) => m.is_active)
-    .sort((a, b) => a.points_required - b.points_required);
+  const activeMilestones = getMilestonesForProfile(profile.id, milestones);
 
   const balance = profile.savings_points_balance;
   const reservedPoints = getReservedPointsForProfile(profile.id, rewardRequests);
@@ -175,6 +173,11 @@ export function MilestoneLadder({
                 <div>
                   <div className="row" style={{ gap: 6 }}>
                     <strong>{m.title}</strong>
+                    {m.profile_id === profile.id && (
+                      <span className="pill" style={{ borderColor: profile.accent_color }}>
+                        Nur {profile.display_name}
+                      </span>
+                    )}
                     {mins > 0 && (
                       <span className="pill live tabular">
                         <Gamepad2 size={11} /> +{mins} Min.
