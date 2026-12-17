@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import {
   Check,
+  Gamepad2,
+  Gift,
   KeyRound,
   Lock,
   Pencil,
@@ -25,6 +27,7 @@ import { MilestoneLadder } from './MilestoneLadder';
 interface ParentAdminViewProps {
   data: DashboardData;
   onReviewTaskRun: (taskRunId: string, decision: 'approve' | 'reject', comment: string) => Promise<void>;
+  onReviewRewardRequest: (requestId: string, decision: 'approve' | 'reject', comment: string) => Promise<void>;
   onAdjustBalance: (params: {
     profileId: string;
     gamingDelta: number;
@@ -56,6 +59,7 @@ type AdminTab = 'approvals' | 'accounts' | 'tasks' | 'rules';
 export function ParentAdminView({
   data,
   onReviewTaskRun,
+  onReviewRewardRequest,
   onAdjustBalance,
   onRedeemMilestone,
   onSaveTask,
@@ -80,6 +84,8 @@ export function ParentAdminView({
   // Abnahme-Kommentare & Sperre gegen Doppelklicks
   const [comments, setComments] = useState<Record<string, string>>({});
   const [busyReviewId, setBusyReviewId] = useState<string | null>(null);
+  const [rewardComments, setRewardComments] = useState<Record<string, string>>({});
+  const [busyRewardId, setBusyRewardId] = useState<string | null>(null);
 
   // Kontokorrektur-Formular
   const [adjProfileId, setAdjProfileId] = useState(data.profiles[0]?.id ?? '');
@@ -101,10 +107,12 @@ export function ParentAdminView({
   const [taskMandatory, setTaskMandatory] = useState(true);
   const [taskSubtasksText, setTaskSubtasksText] = useState('');
 
-  // Prämien-Formular
+  // Prämien-Formular (Neu & Bearbeiten, inkl. optionaler Spielminuten-Prämie)
+  const [editingMsId, setEditingMsId] = useState<string | null>(null);
   const [msTitle, setMsTitle] = useState('');
   const [msDesc, setMsDesc] = useState('');
   const [msPoints, setMsPoints] = useState('25');
+  const [msGamingMinutes, setMsGamingMinutes] = useState('0');
 
   // Eskalations-Formular
   const [escLabel, setEscLabel] = useState('');
@@ -121,7 +129,7 @@ export function ParentAdminView({
       setPinError('');
       setPinInput('');
     } else {
-      setPinError('PIN nicht korrekt (Standard: 1234).');
+      setPinError('Eltern-PIN nicht korrekt.');
     }
   }
 
@@ -133,7 +141,7 @@ export function ParentAdminView({
           <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Eltern-Admin Entsperren</h2>
         </div>
         <p className="muted small" style={{ margin: 0 }}>
-          Bitte Eltern-PIN eingeben (Standard-PIN: <code>1234</code>).
+          Bitte Eltern-PIN eingeben, um Aufgaben, Prämien-Anfragen und Konten zu verwalten.
         </p>
         <form onSubmit={handlePinSubmit} className="stack">
           <div>
@@ -158,6 +166,8 @@ export function ParentAdminView({
 
   const profileMap = new Map(data.profiles.map((p) => [p.id, p]));
   const taskMap = new Map(data.tasks.map((t) => [t.id, t]));
+  const pendingRewardRequests = data.rewardRequests.filter((r) => r.status === 'pending');
+  const totalPendingQueue = data.pendingApprovals.length + pendingRewardRequests.length;
 
   function toggleWeekday(dayNum: number) {
     setTaskWeekdays((prev) =>
@@ -230,6 +240,20 @@ export function ParentAdminView({
     }
   }
 
+  async function handleRewardReviewAction(requestId: string, decision: 'approve' | 'reject') {
+    setBusyRewardId(requestId);
+    try {
+      await onReviewRewardRequest(requestId, decision, rewardComments[requestId] ?? '');
+      setRewardComments((prev) => {
+        const next = { ...prev };
+        delete next[requestId];
+        return next;
+      });
+    } finally {
+      setBusyRewardId(null);
+    }
+  }
+
   async function handleTaskSubmit(e: FormEvent) {
     e.preventDefault();
     if (!taskTitle.trim()) return;
@@ -261,18 +285,37 @@ export function ParentAdminView({
     resetTaskForm();
   }
 
+  function startEditMilestone(m: RewardMilestone) {
+    setEditingMsId(m.id);
+    setMsTitle(m.title);
+    setMsDesc(m.description ?? '');
+    setMsPoints(String(m.points_required));
+    setMsGamingMinutes(String(Number(m.reward_gaming_minutes) || 0));
+  }
+
+  function resetMilestoneForm() {
+    setEditingMsId(null);
+    setMsTitle('');
+    setMsDesc('');
+    setMsPoints('25');
+    setMsGamingMinutes('0');
+  }
+
   async function handleMilestoneSubmit(e: FormEvent) {
     e.preventDefault();
     const pts = Number(msPoints) || 0;
+    const mins = Math.max(0, Number(msGamingMinutes) || 0);
     if (!msTitle.trim() || pts <= 0) return;
+    const existing = editingMsId ? data.milestones.find((m) => m.id === editingMsId) : null;
     await onSaveMilestone({
+      id: editingMsId ?? undefined,
       title: msTitle.trim(),
       description: msDesc.trim() || null,
       points_required: pts,
-      sort_order: data.milestones.length + 1
+      reward_gaming_minutes: mins,
+      sort_order: existing ? existing.sort_order : data.milestones.length + 1
     });
-    setMsTitle('');
-    setMsDesc('');
+    resetMilestoneForm();
   }
 
   async function handleEscalationSubmit(e: FormEvent) {
@@ -310,8 +353,8 @@ export function ParentAdminView({
       <div className="nav-tabs">
         <button type="button" className={`nav-tab ${tab === 'approvals' ? 'active' : ''}`} onClick={() => setTab('approvals')}>
           Abnahme-Warteschlange
-          {data.pendingApprovals.length > 0 && (
-            <span className="badge-count">{data.pendingApprovals.length}</span>
+          {totalPendingQueue > 0 && (
+            <span className="badge-count">{totalPendingQueue}</span>
           )}
         </button>
         <button type="button" className={`nav-tab ${tab === 'accounts' ? 'active' : ''}`} onClick={() => setTab('accounts')}>
@@ -325,11 +368,118 @@ export function ParentAdminView({
         </button>
       </div>
 
-      {/* TAB 1: Abnahme-Warteschlange & Familien-Notiz */}
+      {/* TAB 1: Abnahme-Warteschlange (Aufgaben + Prämien-Anfragen) & Wochenziel */}
       {tab === 'approvals' && (
         <div className="stack">
           <div className="card stack">
-            <h3 className="card-title">Offene Freigaben ({data.pendingApprovals.length})</h3>
+            <h3 className="card-title">
+              Offene Prämien-Anfragen ({pendingRewardRequests.length})
+            </h3>
+            {pendingRewardRequests.length === 0 ? (
+              <div className="muted">Aktuell warten keine Prämien-Anfragen auf Freigabe.</div>
+            ) : (
+              <div className="stack">
+                {pendingRewardRequests.map((req) => {
+                  const prof = profileMap.get(req.profile_id);
+                  if (!prof) return null;
+                  const canStillCover = prof.savings_points_balance >= req.points_cost;
+                  return (
+                    <div
+                      key={req.id}
+                      className="card-subtle stack"
+                      style={{ borderColor: 'rgba(52, 211, 153, 0.35)' }}
+                    >
+                      <div className="row-between">
+                        <div>
+                          <div className="row" style={{ gap: 8 }}>
+                            <Gift size={15} color="#34d399" />
+                            <strong>{prof.display_name}: {req.reward_title}</strong>
+                            {req.reward_gaming_minutes > 0 && (
+                              <span className="pill live tabular">
+                                <Gamepad2 size={11} /> +{req.reward_gaming_minutes} Spielmin.
+                              </span>
+                            )}
+                          </div>
+                          <div className="small muted" style={{ marginTop: 2 }}>
+                            Angefragt am{' '}
+                            {new Date(req.requested_at).toLocaleString('de-DE', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              hour: '2-digit',
+                              minute: '2-digit'
+                            })}{' '}
+                            · Buchung bei Freigabe: <strong>-{req.points_cost} Sparpunkte</strong>
+                            {req.reward_gaming_minutes > 0
+                              ? ` & +${req.reward_gaming_minutes} Min. Spielzeit`
+                              : ''}{' '}
+                            (Kontostand aktuell: {prof.savings_points_balance} Pkt.)
+                          </div>
+                        </div>
+                        <span className="pill warn">Prämien-Anfrage</span>
+                      </div>
+
+                      {!canStillCover && (
+                        <div className="alert-box small">
+                          Hinweis: Kontostand ({prof.savings_points_balance} Pkt.) reicht aktuell nicht mehr für {req.points_cost} Pkt. aus.
+                        </div>
+                      )}
+
+                      <div className="row" style={{ gap: 6 }}>
+                        {[
+                          'Freigegeben – viel Spaß!',
+                          'Klappt nach den Hausaufgaben',
+                          'Bitte erst am Wochenende einlösen'
+                        ].map((tpl) => (
+                          <button
+                            key={tpl}
+                            type="button"
+                            className="filter-chip"
+                            onClick={() => setRewardComments((prev) => ({ ...prev, [req.id]: tpl }))}
+                          >
+                            {tpl}
+                          </button>
+                        ))}
+                      </div>
+
+                      <input
+                        className="input"
+                        placeholder="Optionaler Hinweis für das Kind (bei Freigabe oder Ablehnung)"
+                        value={rewardComments[req.id] ?? ''}
+                        onChange={(e) => setRewardComments((prev) => ({ ...prev, [req.id]: e.target.value }))}
+                      />
+
+                      <div className="row">
+                        <button
+                          type="button"
+                          className="btn btn-success"
+                          disabled={busyRewardId === req.id || !canStillCover}
+                          onClick={() => void handleRewardReviewAction(req.id, 'approve')}
+                        >
+                          <Check size={15} />{' '}
+                          {busyRewardId === req.id
+                            ? 'Buche...'
+                            : req.reward_gaming_minutes > 0
+                              ? `Freigeben (-${req.points_cost} Pkt. / +${req.reward_gaming_minutes} Min.)`
+                              : `Freigeben & -${req.points_cost} Pkt. abbuchen`}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          disabled={busyRewardId === req.id}
+                          onClick={() => void handleRewardReviewAction(req.id, 'reject')}
+                        >
+                          <X size={15} /> Ablehnen (Punkte bleiben)
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="card stack">
+            <h3 className="card-title">Offene Aufgaben-Freigaben ({data.pendingApprovals.length})</h3>
             {data.pendingApprovals.length === 0 ? (
               <div className="muted">Aktuell warten keine Aufgaben auf Abnahme.</div>
             ) : (
@@ -564,6 +714,7 @@ export function ParentAdminView({
                 key={prof.id}
                 profile={prof}
                 milestones={data.milestones}
+                rewardRequests={data.rewardRequests}
                 onRedeem={onRedeemMilestone}
               />
             ))}
@@ -658,18 +809,60 @@ export function ParentAdminView({
               </div>
             </div>
 
-            <div className="grid-3">
-              <div>
-                <label className="label">+ Spielmin.</label>
-                <input className="input" type="number" min={0} value={taskGaming} onChange={(e) => setTaskGaming(e.target.value)} />
+            <div className="stack" style={{ gap: 8 }}>
+              <div className="row-between">
+                <label className="label" style={{ marginBottom: 0 }}>
+                  Belohnung &amp; Verzug (Minuten und/oder Sparpunkte)
+                </label>
+                <div className="row" style={{ gap: 5 }}>
+                  {[
+                    { label: 'Nur Punkte (+5P)', g: '0', s: '5' },
+                    { label: 'Nur Minuten (+15m)', g: '15', s: '0' },
+                    { label: 'Standard (+15m / +4P)', g: '15', s: '4' },
+                    { label: 'Groß (+20m / +6P)', g: '20', s: '6' }
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      className="filter-chip"
+                      onClick={() => {
+                        setTaskGaming(preset.g);
+                        setTaskSavings(preset.s);
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div>
-                <label className="label">+ Sparpkt.</label>
-                <input className="input" type="number" min={0} value={taskSavings} onChange={(e) => setTaskSavings(e.target.value)} />
+
+              <div className="grid-3">
+                <div>
+                  <label className="label">+ Spielminuten</label>
+                  <input className="input" type="number" min={0} value={taskGaming} onChange={(e) => setTaskGaming(e.target.value)} />
+                </div>
+                <div>
+                  <label className="label">+ Sparpunkte</label>
+                  <input className="input" type="number" min={0} value={taskSavings} onChange={(e) => setTaskSavings(e.target.value)} />
+                </div>
+                <div>
+                  <label className="label">- Strafpunkte</label>
+                  <input className="input" type="number" min={0} value={taskPenalty} onChange={(e) => setTaskPenalty(e.target.value)} />
+                </div>
               </div>
-              <div>
-                <label className="label">- Strafpkt.</label>
-                <input className="input" type="number" min={0} value={taskPenalty} onChange={(e) => setTaskPenalty(e.target.value)} />
+
+              <div className="small muted">
+                Bei Erledigung:{' '}
+                <strong>
+                  {(Number(taskGaming) || 0) > 0 ? `+${Number(taskGaming)} Spielminuten` : '0 Spielminuten'}
+                </strong>{' '}
+                &amp;{' '}
+                <strong>
+                  {(Number(taskSavings) || 0) > 0 ? `+${Number(taskSavings)} Sparpunkte` : '0 Sparpunkte'}
+                </strong>
+                {taskProfileId !== '__pool__' && taskMandatory && (Number(taskPenalty) || 0) > 0
+                  ? ` · Bei Verzug: -${Number(taskPenalty)} Pkt.`
+                  : ''}
               </div>
             </div>
 
@@ -748,36 +941,106 @@ export function ParentAdminView({
       {tab === 'rules' && (
         <div className="grid-2">
           <div className="card stack">
-            <h3 className="card-title">Meilensteine verwalten</h3>
+            <h3 className="card-title">Prämien &amp; Meilensteine verwalten</h3>
+            <div className="small muted">
+              Alle aktiven Prämien können von Helene &amp; Jacob direkt angefragt werden (Freigabe erfolgt hier unter <strong>Abnahme-Warteschlange</strong>).
+            </div>
             <div className="stack" style={{ gap: 8 }}>
               {data.milestones.map((m) => (
                 <div key={m.id} className="card-subtle row-between">
                   <div>
-                    <strong>{m.points_required} Pkt. – {m.title}</strong>
+                    <div className="row" style={{ gap: 6 }}>
+                      <strong>{m.points_required} Pkt. – {m.title}</strong>
+                      {(Number(m.reward_gaming_minutes) || 0) > 0 && (
+                        <span className="pill live tabular">
+                          <Gamepad2 size={11} /> +{m.reward_gaming_minutes} Min.
+                        </span>
+                      )}
+                    </div>
                     {m.description && <div className="small muted">{m.description}</div>}
                   </div>
-                  <button type="button" className="btn btn-sm btn-danger" onClick={() => onDeleteMilestone(m.id)}>
-                    <Trash2 size={14} />
-                  </button>
+                  <div className="row" style={{ gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => startEditMilestone(m)}
+                      title="Prämie bearbeiten"
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      onClick={() => onDeleteMilestone(m.id)}
+                      title="Prämie löschen"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
 
             <hr className="divider" />
             <form className="stack" onSubmit={handleMilestoneSubmit}>
+              <div className="row-between">
+                <strong className="small">{editingMsId ? 'Prämie bearbeiten' : 'Neue Prämie anlegen'}</strong>
+                {editingMsId && (
+                  <button type="button" className="btn btn-sm" onClick={resetMilestoneForm}>
+                    Abbrechen
+                  </button>
+                )}
+              </div>
+              <div className="row" style={{ gap: 6 }}>
+                {[
+                  { label: '+15 Min. (10 Pkt.)', title: '+15 Spielminuten', pts: '10', mins: '15', desc: '10 Sparpunkte gegen 15 Extra-Spielminuten' },
+                  { label: '+30 Min. (18 Pkt.)', title: '+30 Spielminuten', pts: '18', mins: '30', desc: '18 Sparpunkte gegen 30 Extra-Spielminuten' },
+                  { label: 'Wunschessen (35 Pkt.)', title: 'Wunschessen aussuchen', pts: '35', mins: '0', desc: 'Wunschgericht für die Familie bestimmen' }
+                ].map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    className="filter-chip"
+                    onClick={() => {
+                      setMsTitle(p.title);
+                      setMsPoints(p.pts);
+                      setMsGamingMinutes(p.mins);
+                      setMsDesc(p.desc);
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <div>
+                <label className="label">Prämien-Titel</label>
+                <input
+                  className="input"
+                  value={msTitle}
+                  onChange={(e) => setMsTitle(e.target.value)}
+                  placeholder="z. B. Süßigkeiten nach Wahl oder +15 Spielminuten"
+                />
+              </div>
               <div className="grid-2">
-                <div>
-                  <label className="label">Neuer Meilenstein</label>
-                  <input className="input" value={msTitle} onChange={(e) => setMsTitle(e.target.value)} placeholder="z. B. Eis essen" />
-                </div>
                 <div>
                   <label className="label">Benötigte Sparpunkte</label>
                   <input className="input" type="number" min={1} value={msPoints} onChange={(e) => setMsPoints(e.target.value)} />
                 </div>
+                <div>
+                  <label className="label">+ Spielminuten (0 = Wunsch-/Sach-Prämie)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min={0}
+                    value={msGamingMinutes}
+                    onChange={(e) => setMsGamingMinutes(e.target.value)}
+                  />
+                </div>
               </div>
               <input className="input" value={msDesc} onChange={(e) => setMsDesc(e.target.value)} placeholder="Kurze Beschreibung (optional)" />
               <button type="submit" className="btn btn-primary">
-                <Plus size={14} /> Meilenstein hinzufügen
+                {editingMsId ? <Check size={14} /> : <Plus size={14} />}
+                {editingMsId ? 'Prämie aktualisieren' : 'Prämie hinzufügen'}
               </button>
             </form>
           </div>

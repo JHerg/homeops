@@ -8,13 +8,14 @@ import type {
   PointLedgerEntry,
   Profile,
   RewardMilestone,
+  RewardRequest,
   Subtask,
   Task,
   TaskInput,
   TaskRun
 } from '../types/homeops';
 
-const STORAGE_KEY = 'homeops_household_demo_v2';
+const STORAGE_KEY = 'homeops_household_demo_v3';
 
 interface DemoState {
   profiles: Profile[];
@@ -22,6 +23,7 @@ interface DemoState {
   subtasks: Subtask[];
   taskRuns: TaskRun[];
   milestones: RewardMilestone[];
+  rewardRequests: RewardRequest[];
   escalationRules: EscalationRule[];
   ledger: PointLedgerEntry[];
   settings: AppSettingsMap;
@@ -576,11 +578,14 @@ function buildInitialDemoState(today: string): DemoState {
     subtasks,
     taskRuns: [...historicalRuns, ...todayRuns],
     milestones: [
-      { id: '31111111-1111-4111-8111-111111111111', title: 'Süßigkeiten nach Wahl', description: 'Freie Auswahl beim nächsten Einkauf', points_required: 20, sort_order: 1, is_active: true },
-      { id: '32222222-2222-4222-8222-222222222222', title: 'Essen nach Wahl', description: 'Wunschgericht für die Familie bestimmen', points_required: 35, sort_order: 2, is_active: true },
-      { id: '33333333-3333-4333-8333-333333333333', title: 'Familienfilm', description: 'Filmabend inkl. Wunschfilm & Snacks', points_required: 50, sort_order: 3, is_active: true },
-      { id: '34444444-4444-4444-8444-344444444444', title: 'Wunsch-Ausflug', description: 'Gemeinsamer Tagesausflug nach Wahl', points_required: 100, sort_order: 4, is_active: true }
+      { id: '35555555-5555-4555-8555-555555555501', title: '+15 Spielminuten', description: '10 Sparpunkte gegen 15 Extra-Spielminuten eintauschen', points_required: 10, reward_gaming_minutes: 15, sort_order: 0, is_active: true },
+      { id: '35555555-5555-4555-8555-555555555502', title: '+30 Spielminuten', description: '18 Sparpunkte gegen 30 Extra-Spielminuten eintauschen', points_required: 18, reward_gaming_minutes: 30, sort_order: 1, is_active: true },
+      { id: '31111111-1111-4111-8111-111111111111', title: 'Süßigkeiten nach Wahl', description: 'Freie Auswahl beim nächsten Einkauf', points_required: 20, reward_gaming_minutes: 0, sort_order: 2, is_active: true },
+      { id: '32222222-2222-4222-8222-222222222222', title: 'Essen nach Wahl', description: 'Wunschgericht für die Familie bestimmen', points_required: 35, reward_gaming_minutes: 0, sort_order: 3, is_active: true },
+      { id: '33333333-3333-4333-8333-333333333333', title: 'Familienfilm', description: 'Filmabend inkl. Wunschfilm & Snacks', points_required: 50, reward_gaming_minutes: 0, sort_order: 4, is_active: true },
+      { id: '34444444-4444-4444-8444-344444444444', title: 'Wunsch-Ausflug', description: 'Gemeinsamer Tagesausflug nach Wahl', points_required: 100, reward_gaming_minutes: 0, sort_order: 5, is_active: true }
     ],
+    rewardRequests: [],
     escalationRules: [
       {
         id: '41111111-1111-4111-8111-111111111111',
@@ -667,6 +672,13 @@ function loadDemoState(runDate: string): DemoState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as DemoState;
+      if (!Array.isArray(parsed.rewardRequests)) {
+        parsed.rewardRequests = [];
+      }
+      parsed.milestones = (parsed.milestones ?? []).map((m) => ({
+        ...m,
+        reward_gaming_minutes: Number(m.reward_gaming_minutes) || 0
+      }));
       ensureRunsInState(parsed, runDate);
       return parsed;
     }
@@ -731,6 +743,7 @@ export const demoStore = {
       weeklyRuns: state.taskRuns.filter((r) => r.run_date >= weekStart && r.run_date <= runDate),
       pendingApprovals,
       milestones: [...state.milestones].sort((a, b) => a.points_required - b.points_required),
+      rewardRequests: [...state.rewardRequests].sort((a, b) => b.requested_at.localeCompare(a.requested_at)),
       escalationRules: [...state.escalationRules].sort((a, b) => b.threshold_points - a.threshold_points),
       ledger: [...state.ledger].sort((a, b) => b.created_at.localeCompare(a.created_at)),
       settings: state.settings
@@ -934,6 +947,145 @@ export const demoStore = {
     return profile;
   },
 
+  finishGamingSession(profileId: string, usedMinutes: number | null, runDate: string): Profile {
+    const state = loadDemoState(runDate);
+    const profile = state.profiles.find((p) => p.id === profileId);
+    if (!profile) throw new Error('Profil nicht gefunden');
+
+    let elapsed = Math.max(0, profile.active_gaming_paused_seconds || 0);
+    if (profile.active_gaming_started_at) {
+      elapsed += Math.max(0, Math.floor((Date.now() - new Date(profile.active_gaming_started_at).getTime()) / 1000));
+    }
+    const requested =
+      usedMinutes !== null && usedMinutes > 0
+        ? usedMinutes
+        : elapsed > 0
+          ? Math.max(1, Math.ceil(elapsed / 60))
+          : 0;
+    const deduct = Math.min(Math.max(0, profile.gaming_minutes_balance), Math.max(0, requested));
+
+    profile.active_gaming_started_at = null;
+    profile.active_gaming_paused_seconds = 0;
+    profile.gaming_minutes_balance = Math.max(0, profile.gaming_minutes_balance - deduct);
+
+    if (deduct > 0) {
+      state.ledger.unshift({
+        id: uid(),
+        profile_id: profileId,
+        entry_type: 'gaming_spend',
+        gaming_minutes_delta: -deduct,
+        savings_points_delta: 0,
+        reason: `Spielzeit genutzt (${deduct} Min.)`,
+        related_task_run_id: null,
+        created_by: 'child',
+        created_at: new Date().toISOString()
+      });
+    }
+
+    saveDemoState(state);
+    return profile;
+  },
+
+  requestReward(
+    profileId: string,
+    milestoneId: string,
+    childNote: string | null,
+    runDate: string
+  ): RewardRequest {
+    const state = loadDemoState(runDate);
+    const profile = state.profiles.find((p) => p.id === profileId);
+    if (!profile) throw new Error('Profil nicht gefunden');
+    const milestone = state.milestones.find((m) => m.id === milestoneId && m.is_active);
+    if (!milestone) throw new Error('Prämie nicht gefunden');
+
+    const reserved = state.rewardRequests
+      .filter((r) => r.profile_id === profileId && r.status === 'pending')
+      .reduce((sum, r) => sum + r.points_cost, 0);
+    const available = profile.savings_points_balance - reserved;
+
+    if (available < milestone.points_required) {
+      throw new Error(
+        `Nicht genügend freie Sparpunkte (verfügbar: ${available} Pkt., reserviert: ${reserved} Pkt., benötigt: ${milestone.points_required} Pkt.).`
+      );
+    }
+
+    const req: RewardRequest = {
+      id: uid(),
+      profile_id: profileId,
+      milestone_id: milestone.id,
+      reward_title: milestone.title,
+      points_cost: milestone.points_required,
+      reward_gaming_minutes: Number(milestone.reward_gaming_minutes) || 0,
+      status: 'pending',
+      child_note: childNote?.trim() || null,
+      parent_comment: null,
+      requested_at: new Date().toISOString(),
+      reviewed_at: null
+    };
+    state.rewardRequests.unshift(req);
+    saveDemoState(state);
+    return req;
+  },
+
+  reviewRewardRequest(
+    requestId: string,
+    decision: 'approve' | 'reject',
+    comment: string | null,
+    runDate: string
+  ): RewardRequest {
+    const state = loadDemoState(runDate);
+    const req = state.rewardRequests.find((r) => r.id === requestId);
+    if (!req) throw new Error('Prämien-Anfrage nicht gefunden');
+    if (req.status !== 'pending') throw new Error('Prämien-Anfrage wurde bereits bearbeitet');
+
+    const nowIso = new Date().toISOString();
+    req.reviewed_at = nowIso;
+    req.parent_comment = comment?.trim() || null;
+
+    if (decision === 'approve') {
+      const profile = state.profiles.find((p) => p.id === req.profile_id);
+      if (!profile) throw new Error('Profil nicht gefunden');
+      if (profile.savings_points_balance < req.points_cost) {
+        throw new Error('Kontostand reicht nicht mehr aus.');
+      }
+      profile.savings_points_balance -= req.points_cost;
+      profile.gaming_minutes_balance += req.reward_gaming_minutes;
+      req.status = 'approved';
+
+      const reason =
+        req.reward_gaming_minutes > 0
+          ? `Prämie eingelöst: ${req.reward_title} (+${req.reward_gaming_minutes} Min. Spielzeit)`
+          : `Prämie eingelöst: ${req.reward_title}`;
+      state.ledger.unshift({
+        id: uid(),
+        profile_id: profile.id,
+        entry_type: 'milestone_redeem',
+        gaming_minutes_delta: req.reward_gaming_minutes,
+        savings_points_delta: -req.points_cost,
+        reason,
+        related_task_run_id: null,
+        created_by: 'parent',
+        created_at: nowIso
+      });
+    } else {
+      req.status = 'rejected';
+    }
+
+    saveDemoState(state);
+    return req;
+  },
+
+  cancelRewardRequest(requestId: string, runDate: string): RewardRequest {
+    const state = loadDemoState(runDate);
+    const req = state.rewardRequests.find((r) => r.id === requestId);
+    if (!req) throw new Error('Prämien-Anfrage nicht gefunden');
+    if (req.status !== 'pending') throw new Error('Nur offene Anfragen können zurückgezogen werden');
+    req.status = 'cancelled';
+    req.reviewed_at = new Date().toISOString();
+    saveDemoState(state);
+    return req;
+  },
+
   upsertTask(input: TaskInput, runDate: string): Task {
     const state = loadDemoState(runDate);
     let task: Task;
@@ -1001,7 +1153,14 @@ export const demoStore = {
     if (input.id) {
       const m = state.milestones.find((item) => item.id === input.id);
       if (!m) throw new Error('Meilenstein nicht gefunden');
-      Object.assign(m, input);
+      Object.assign(m, {
+        title: input.title,
+        description: input.description ?? null,
+        points_required: input.points_required,
+        reward_gaming_minutes: Math.max(0, Number(input.reward_gaming_minutes) || 0),
+        sort_order: input.sort_order,
+        is_active: input.is_active ?? true
+      });
       saveDemoState(state);
       return m;
     }
@@ -1010,6 +1169,7 @@ export const demoStore = {
       title: input.title,
       description: input.description ?? null,
       points_required: input.points_required,
+      reward_gaming_minutes: Math.max(0, Number(input.reward_gaming_minutes) || 0),
       sort_order: input.sort_order,
       is_active: input.is_active ?? true
     };

@@ -19,7 +19,10 @@ export function PriorityStrip({
   onJumpToEscalations,
   onJumpToOverview
 }: PriorityStripProps) {
-  const pendingCount = data.pendingApprovals.length;
+  const pendingTasksCount = data.pendingApprovals.length;
+  const pendingRewards = data.rewardRequests.filter((r) => r.status === 'pending');
+  const pendingRewardsCount = pendingRewards.length;
+  const pendingCount = pendingTasksCount + pendingRewardsCount;
   const profileMap = new Map(data.profiles.map((p) => [p.id, p]));
 
   const criticalAlerts = data.profiles
@@ -31,12 +34,18 @@ export function PriorityStrip({
     .filter((item) => item.rules.length > 0);
 
   const pendingNames = Array.from(
-    new Set(
-      data.pendingApprovals
-        .map((r) => profileMap.get(r.profile_id)?.display_name)
-        .filter(Boolean)
-    )
+    new Set([
+      ...data.pendingApprovals.map((r) => profileMap.get(r.profile_id)?.display_name),
+      ...pendingRewards.map((r) => profileMap.get(r.profile_id)?.display_name)
+    ].filter(Boolean))
   ).join(', ');
+
+  const pendingBreakdown = [
+    pendingTasksCount > 0 ? `${pendingTasksCount} Aufg.` : '',
+    pendingRewardsCount > 0 ? `${pendingRewardsCount} Präm.` : ''
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   const teamStats = getWeeklyTeamStats(data);
   const poolItems = getPoolTasksForToday(data.tasks, data.subtasks, data.taskRuns, data.runDate);
@@ -56,7 +65,7 @@ export function PriorityStrip({
           <span className="priority-kicker">Eltern-Freigaben</span>
           <span className="priority-value">
             {pendingCount > 0
-              ? `${pendingCount} offen${pendingNames ? ` (${pendingNames})` : ''}`
+              ? `${pendingCount} offen (${pendingBreakdown}${pendingNames ? ` · ${pendingNames}` : ''})`
               : 'Alles geprüft'}
           </span>
         </div>

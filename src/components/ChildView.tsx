@@ -3,6 +3,7 @@ import { Award, CheckCheck, CheckCircle2, Clock, Hand, ShieldCheck, Sparkles, Tr
 import type {
   DashboardData,
   Profile,
+  RewardMilestone,
   TaskWithRun
 } from '../types/homeops';
 import {
@@ -29,6 +30,8 @@ interface ChildViewProps {
   onClaimPoolTask: (taskId: string, profileId: string, taskTitle: string, memberName: string) => Promise<void>;
   onStartOrPauseGaming: (profileId: string, startedAt: string | null, pausedSeconds: number) => Promise<void>;
   onFinishGaming: (profileId: string, usedMinutes: number) => Promise<void>;
+  onRequestReward: (profile: Profile, milestone: RewardMilestone) => Promise<void>;
+  onCancelRewardRequest: (requestId: string) => Promise<void>;
 }
 
 type TaskFilter = 'all' | 'open' | 'pending' | 'done';
@@ -57,7 +60,9 @@ export function ChildView({
   onCompleteAllSubtasks,
   onClaimPoolTask,
   onStartOrPauseGaming,
-  onFinishGaming
+  onFinishGaming,
+  onRequestReward,
+  onCancelRewardRequest
 }: ChildViewProps) {
   const [filter, setFilter] = useState<TaskFilter>('all');
   const [claimingId, setClaimingId] = useState<string | null>(null);
@@ -419,7 +424,13 @@ export function ChildView({
                 onStartOrPause={onStartOrPauseGaming}
                 onFinishSession={onFinishGaming}
               />
-              <MilestoneLadder profile={profile} milestones={data.milestones} />
+              <MilestoneLadder
+                profile={profile}
+                milestones={data.milestones}
+                rewardRequests={data.rewardRequests}
+                onRequestReward={onRequestReward}
+                onCancelRequest={onCancelRewardRequest}
+              />
             </>
           ) : (
             <div className="card stack">

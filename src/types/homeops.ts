@@ -95,13 +95,30 @@ export interface PoolTaskItem {
   run: TaskRun | null;
 }
 
+export type RewardRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
 export interface RewardMilestone {
   id: string;
   title: string;
   description: string | null;
   points_required: number;
+  reward_gaming_minutes: number;
   sort_order: number;
   is_active: boolean;
+}
+
+export interface RewardRequest {
+  id: string;
+  profile_id: string;
+  milestone_id: string | null;
+  reward_title: string;
+  points_cost: number;
+  reward_gaming_minutes: number;
+  status: RewardRequestStatus;
+  child_note: string | null;
+  parent_comment: string | null;
+  requested_at: string;
+  reviewed_at: string | null;
 }
 
 export interface EscalationRule {
@@ -147,6 +164,7 @@ export interface DashboardData {
   weeklyRuns: TaskRun[];
   pendingApprovals: TaskRun[];
   milestones: RewardMilestone[];
+  rewardRequests: RewardRequest[];
   escalationRules: EscalationRule[];
   ledger: PointLedgerEntry[];
   settings: AppSettingsMap;
@@ -173,6 +191,7 @@ export interface MilestoneInput {
   title: string;
   description?: string | null;
   points_required: number;
+  reward_gaming_minutes?: number;
   sort_order: number;
   is_active?: boolean;
 }

@@ -137,18 +137,47 @@ export default function App() {
 
   async function handleFinishGaming(profileId: string, usedMinutes: number) {
     try {
-      await homeopsDb.adjustBalance({
-        profileId,
-        gamingDelta: -usedMinutes,
-        savingsDelta: 0,
-        reason: `Spielzeit genutzt (${usedMinutes} Min.)`,
-        entryType: 'gaming_spend',
-        createdBy: 'child'
-      });
+      await homeopsDb.finishGamingSession(profileId, usedMinutes);
       await loadData();
-      showNotice(`${usedMinutes} Spielminuten abgebucht.`);
+      showNotice(`${usedMinutes} Spielminuten sauber abgebucht.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Spielzeit konnte nicht abgebucht werden');
+    }
+  }
+
+  async function handleRequestReward(profile: Profile, milestone: RewardMilestone) {
+    try {
+      await homeopsDb.requestReward(profile.id, milestone.id);
+      await loadData();
+      showNotice(
+        `Prämien-Anfrage „${milestone.title}“ (${milestone.points_required} Pkt.) für ${profile.display_name} gesendet – wartet auf Eltern-Freigabe.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Prämien-Anfrage fehlgeschlagen');
+    }
+  }
+
+  async function handleReviewRewardRequest(requestId: string, decision: 'approve' | 'reject', comment: string) {
+    try {
+      await homeopsDb.reviewRewardRequest(requestId, decision, comment || null);
+      await loadData();
+      showNotice(
+        decision === 'approve'
+          ? 'Prämien-Anfrage freigegeben – Punkte abgebucht und im Kontoverlauf gespeichert.'
+          : 'Prämien-Anfrage abgelehnt – Punkte bleiben unverändert.'
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Prämien-Prüfung fehlgeschlagen');
+    }
+  }
+
+  async function handleCancelRewardRequest(requestId: string) {
+    try {
+      await homeopsDb.cancelRewardRequest(requestId);
+      await loadData();
+      showNotice('Prämien-Anfrage zurückgezogen – Punkte sind wieder frei verfügbar.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Anfrage konnte nicht zurückgezogen werden');
     }
   }
 
@@ -264,6 +293,9 @@ export default function App() {
       ? (data?.profiles.find((p) => p.slug === activeTab) ?? null)
       : null;
 
+  const pendingRewardCount = (data?.rewardRequests ?? []).filter((r) => r.status === 'pending').length;
+  const totalAdminBadgeCount = (data?.pendingApprovals.length ?? 0) + pendingRewardCount;
+
   const isLiveConfigured = homeopsDb.isLiveSupabase();
   const statusPillClass =
     data?.mode === 'supabase'
@@ -317,8 +349,8 @@ export default function App() {
               onClick={() => setActiveTab('admin')}
             >
               <Shield size={15} /> Eltern-Admin
-              {(data?.pendingApprovals.length ?? 0) > 0 && (
-                <span className="badge-count">{data?.pendingApprovals.length}</span>
+              {totalAdminBadgeCount > 0 && (
+                <span className="badge-count">{totalAdminBadgeCount}</span>
               )}
             </button>
           </nav>
@@ -398,6 +430,8 @@ export default function App() {
                 onModeChange={setOverviewMode}
                 onOpenProfile={(slug) => setActiveTab(slug)}
                 onClaimPoolTask={handleClaimPoolTask}
+                onRequestReward={handleRequestReward}
+                onCancelRewardRequest={handleCancelRewardRequest}
               />
             )}
 
@@ -418,6 +452,8 @@ export default function App() {
                 onClaimPoolTask={handleClaimPoolTask}
                 onStartOrPauseGaming={handleStartOrPauseGaming}
                 onFinishGaming={handleFinishGaming}
+                onRequestReward={handleRequestReward}
+                onCancelRewardRequest={handleCancelRewardRequest}
               />
             )}
 
@@ -425,6 +461,7 @@ export default function App() {
               <ParentAdminView
                 data={data}
                 onReviewTaskRun={handleReviewTaskRun}
+                onReviewRewardRequest={handleReviewRewardRequest}
                 onAdjustBalance={handleAdjustBalance}
                 onRedeemMilestone={handleRedeemMilestone}
                 onSaveTask={handleSaveTask}

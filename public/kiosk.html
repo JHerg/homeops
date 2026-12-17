@@ -956,6 +956,62 @@
     .ms-name { font-weight: 700; color: #f8fafc; }
     .ms-target { color: #94a3b8; font-size: 11px; }
 
+    .ms-action-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      margin-top: 6px;
+    }
+
+    .btn-request-reward {
+      min-height: 32px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid #0284c7;
+      background-color: #0369a1;
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-request-reward:disabled {
+      border-color: #243352;
+      background-color: #162138;
+      color: #64748b;
+      cursor: default;
+    }
+
+    .req-pending-box {
+      background-color: #261f0e;
+      border: 1px solid #92400e;
+      border-radius: 7px;
+      padding: 7px 9px;
+      margin-bottom: 7px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+    }
+
+    .btn-cancel-req {
+      min-height: 28px;
+      padding: 4px 8px;
+      border-radius: 5px;
+      border: 1px solid #475569;
+      background-color: #1e293b;
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-left: 8px;
+    }
+
     .esc-row-card {
       background-color: #0e1629;
       border: 1px solid #22304d;
@@ -1220,6 +1276,7 @@
         weeklyRuns: [],
         escalationRules: [],
         milestones: [],
+        rewardRequests: [],
         weeklyGoalPoints: 120,
         weeklyGoalReward: 'Gemeinsamer Pizza- & Spieleabend am Wochenende',
         householdNote: ''
@@ -1602,11 +1659,14 @@
         ];
 
         state.milestones = [
-          { id: 'm1', title: 'Süßigkeiten', points_required: 20 },
-          { id: 'm2', title: 'Essen nach Wahl', points_required: 35 },
-          { id: 'm3', title: 'Familienfilm', points_required: 50 },
-          { id: 'm4', title: 'Wunsch-Ausflug', points_required: 100 }
+          { id: 'm0a', title: '+15 Spielminuten', points_required: 10, reward_gaming_minutes: 15 },
+          { id: 'm0b', title: '+30 Spielminuten', points_required: 18, reward_gaming_minutes: 30 },
+          { id: 'm1', title: 'Süßigkeiten nach Wahl', points_required: 20, reward_gaming_minutes: 0 },
+          { id: 'm2', title: 'Essen nach Wahl', points_required: 35, reward_gaming_minutes: 0 },
+          { id: 'm3', title: 'Familienfilm', points_required: 50, reward_gaming_minutes: 0 },
+          { id: 'm4', title: 'Wunsch-Ausflug', points_required: 100, reward_gaming_minutes: 0 }
         ];
+        state.rewardRequests = [];
 
         state.weeklyGoalPoints = 120;
         state.weeklyGoalReward = 'Gemeinsamer Pizza- & Spieleabend am Wochenende';
@@ -1640,7 +1700,7 @@
             showKioskSyncError(rpcErr);
             return;
           }
-          var pending = 7;
+          var pending = 8;
           var firstErr = null;
           var temp = {};
 
@@ -1667,6 +1727,7 @@
               }
               state.escalationRules = temp.escalationRules || [];
               state.milestones = temp.milestones || [];
+              state.rewardRequests = temp.rewardRequests || [];
 
               var settingsRows = temp.settings || [];
               var sRow;
@@ -1689,6 +1750,7 @@
           supabaseRequest('GET', '/rest/v1/task_runs?select=*&run_date=gte.' + encodeURIComponent(weekStart) + '&run_date=lte.' + encodeURIComponent(today), null, function (e, d) { doneOne('weeklyRuns', e, d, false); });
           supabaseRequest('GET', '/rest/v1/escalation_rules?select=*&is_active=eq.true&order=threshold_points.desc', null, function (e, d) { doneOne('escalationRules', e, d, false); });
           supabaseRequest('GET', '/rest/v1/reward_milestones?select=*&is_active=eq.true&order=points_required.asc', null, function (e, d) { doneOne('milestones', e, d, false); });
+          supabaseRequest('GET', '/rest/v1/reward_requests?select=*&order=requested_at.desc&limit=40', null, function (e, d) { doneOne('rewardRequests', e, d, true); });
           supabaseRequest('GET', '/rest/v1/app_settings?select=key,value', null, function (e, d) { doneOne('settings', e, d, true); });
         });
       }
@@ -1941,6 +2003,109 @@
         );
       }
 
+      function findMilestoneById(milestoneId) {
+        var i;
+        for (i = 0; i < state.milestones.length; i++) {
+          if (state.milestones[i].id === milestoneId) return state.milestones[i];
+        }
+        return null;
+      }
+
+      function getReservedPointsForProfile(profileId) {
+        var sum = 0;
+        var i, req;
+        for (i = 0; i < state.rewardRequests.length; i++) {
+          req = state.rewardRequests[i];
+          if (req.profile_id === profileId && req.status === 'pending') {
+            sum += (Number(req.points_cost) || 0);
+          }
+        }
+        return sum;
+      }
+
+      function handleRequestReward(profileId, milestoneId) {
+        if (!profileId || !milestoneId || state.savingRunId) return;
+        var prof = findProfileById(profileId);
+        var ms = findMilestoneById(milestoneId);
+        if (!prof || !ms) return;
+
+        var reserved = getReservedPointsForProfile(profileId);
+        var available = (prof.savings_points_balance || 0) - reserved;
+        if (available < ms.points_required) {
+          showToast('Nicht genug freie Punkte (verfügbar: ' + available + ' Pkt., reserviert: ' + reserved + ' Pkt.).', true);
+          return;
+        }
+
+        if (state.mode === 'demo') {
+          state.rewardRequests.unshift({
+            id: 'req-' + new Date().getTime() + '-' + Math.floor(Math.random() * 1000),
+            profile_id: profileId,
+            milestone_id: milestoneId,
+            reward_title: ms.title,
+            points_cost: ms.points_required,
+            reward_gaming_minutes: Number(ms.reward_gaming_minutes) || 0,
+            status: 'pending',
+            child_note: null,
+            parent_comment: null,
+            requested_at: new Date().toISOString()
+          });
+          renderAll(true);
+          showToast('Anfrage „' + ms.title + '“ für ' + prof.display_name + ' gesendet – wartet auf Eltern-Freigabe.', false);
+          return;
+        }
+
+        state.savingRunId = 'req-' + milestoneId;
+        setSyncLabel('Sende Anfrage...');
+        supabaseRequest(
+          'POST',
+          '/rest/v1/rpc/request_reward_redemption',
+          { p_profile_id: profileId, p_milestone_id: milestoneId, p_child_note: null },
+          function (err) {
+            state.savingRunId = null;
+            if (err) {
+              setSyncLabel('Anfrage-Fehler');
+              showToast('Prämien-Anfrage fehlgeschlagen: ' + err, true);
+              return;
+            }
+            showToast('Anfrage „' + ms.title + '“ gesendet – wartet auf Eltern-Freigabe.', false);
+            fetchAllSupabaseData();
+          }
+        );
+      }
+
+      function handleCancelRewardRequest(requestId) {
+        if (!requestId || state.savingRunId) return;
+        var i;
+        if (state.mode === 'demo') {
+          for (i = 0; i < state.rewardRequests.length; i++) {
+            if (state.rewardRequests[i].id === requestId && state.rewardRequests[i].status === 'pending') {
+              state.rewardRequests[i].status = 'cancelled';
+              break;
+            }
+          }
+          renderAll(true);
+          showToast('Anfrage zurückgezogen – Punkte sind wieder frei.', false);
+          return;
+        }
+
+        state.savingRunId = requestId;
+        setSyncLabel('Ziehe zurück...');
+        supabaseRequest(
+          'POST',
+          '/rest/v1/rpc/cancel_reward_request',
+          { p_request_id: requestId },
+          function (err) {
+            state.savingRunId = null;
+            if (err) {
+              showToast('Konnte nicht zurückgezogen werden: ' + err, true);
+              return;
+            }
+            showToast('Anfrage zurückgezogen – Punkte sind wieder frei.', false);
+            fetchAllSupabaseData();
+          }
+        );
+      }
+
       function getActiveEscalationsForBalance(balance) {
         var active = [];
         var i, rule;
@@ -1963,18 +2128,32 @@
         var el = byId('priority-bar');
         if (!el) return;
 
-        var pendingCount = 0;
+        var pendingTaskCount = 0;
+        var pendingRewardCount = 0;
         var pendingNames = [];
-        var i, run, prof, esc, alertParts;
+        var i, run, req, prof, esc, alertParts;
 
         for (i = 0; i < state.taskRuns.length; i++) {
           run = state.taskRuns[i];
           if (run.status === 'pending_approval') {
-            pendingCount += 1;
+            pendingTaskCount += 1;
             prof = findProfileById(run.profile_id);
             if (prof && !arrayContains(pendingNames, prof.display_name)) pendingNames.push(prof.display_name);
           }
         }
+        for (i = 0; i < state.rewardRequests.length; i++) {
+          req = state.rewardRequests[i];
+          if (req.status === 'pending') {
+            pendingRewardCount += 1;
+            prof = findProfileById(req.profile_id);
+            if (prof && !arrayContains(pendingNames, prof.display_name)) pendingNames.push(prof.display_name);
+          }
+        }
+        var pendingCount = pendingTaskCount + pendingRewardCount;
+        var pendingDetailParts = [];
+        if (pendingTaskCount > 0) pendingDetailParts.push(pendingTaskCount + ' Aufg.');
+        if (pendingRewardCount > 0) pendingDetailParts.push(pendingRewardCount + ' Präm.');
+        var pendingDetail = pendingDetailParts.join(' · ');
 
         alertParts = [];
         for (i = 0; i < state.profiles.length; i++) {
@@ -1999,7 +2178,7 @@
         }
 
         var html = [];
-        html.push('<div class="prio-item"><span class="prio-dot' + (pendingCount > 0 ? ' is-warn' : '') + '"></span><span class="prio-key">Freigaben:</span><span class="prio-val' + (pendingCount > 0 ? ' is-warn' : '') + '">' + (pendingCount > 0 ? (pendingCount + ' offen (' + escapeHtml(pendingNames.join(', ')) + ')') : 'Alles geprüft') + '</span></div>');
+        html.push('<div class="prio-item"><span class="prio-dot' + (pendingCount > 0 ? ' is-warn' : '') + '"></span><span class="prio-key">Freigaben:</span><span class="prio-val' + (pendingCount > 0 ? ' is-warn' : '') + '">' + (pendingCount > 0 ? (pendingCount + ' offen (' + escapeHtml(pendingDetail) + (pendingNames.length > 0 ? (' · ' + escapeHtml(pendingNames.join(', '))) : '') + ')') : 'Alles geprüft') + '</span></div>');
         html.push('<div class="prio-item"><span class="prio-dot' + (alertParts.length > 0 ? ' is-danger' : '') + '"></span><span class="prio-key">Schwellen:</span><span class="prio-val' + (alertParts.length > 0 ? ' is-danger' : '') + '">' + (alertParts.length > 0 ? escapeHtml(alertParts.join(' | ')) : 'Alle im grünen Bereich') + '</span></div>');
         html.push('<div class="prio-item"><span class="prio-dot is-info"></span><span class="prio-key">Wochenziel:</span><span class="prio-val">' + team.totalPts + ' / ' + team.goal + ' Pkt. (' + team.pct + '%)</span></div>');
         html.push('<div class="prio-item prio-item-last"><span class="prio-dot"></span><span class="prio-key">Bonus-Börse:</span><span class="prio-val">' + (openPool > 0 ? (openPool + ' frei') : 'Alles vergeben') + '</span></div>');
@@ -2298,7 +2477,8 @@
           missing = nextMs ? Math.max(0, nextMs.points_required - bal) : 0;
 
           html.push('<div style="margin-bottom: ' + (i === children.length - 1 ? '0' : '6px') + ';">');
-          html.push('<div class="ms-compact-row"><span><strong>' + escapeHtml(prof.display_name) + '</strong> (' + (bal > 0 ? '+' : '') + bal + ' Pkt.)</span>');
+          var profReserved = getReservedPointsForProfile(prof.id);
+          html.push('<div class="ms-compact-row"><span><strong>' + escapeHtml(prof.display_name) + '</strong> (' + (bal > 0 ? '+' : '') + bal + ' Pkt.' + (profReserved > 0 ? (' · ' + profReserved + ' res.') : '') + ')</span>');
           if (nextMs) {
             html.push('<span class="side-section-sub">' + (missing > 0 ? ('noch ' + missing + ' bis ' + escapeHtml(nextMs.title)) : (escapeHtml(nextMs.title) + ' erreicht')) + '</span>');
           }
@@ -2368,7 +2548,7 @@
         var el = byId('rewards-content');
         if (!el) return;
         var children = [];
-        var i, j, prof, bal, ms, pct, missing, rule, triggered;
+        var i, j, prof, bal, reserved, available, ms, mins, pct, missing, canReq, blockedByRes, rule, triggered, req, openReqs;
         for (i = 0; i < state.profiles.length; i++) {
           if (state.profiles[i].role !== 'parent') children.push(state.profiles[i]);
         }
@@ -2377,16 +2557,38 @@
         for (i = 0; i < children.length; i++) {
           prof = children[i];
           bal = prof.savings_points_balance || 0;
+          reserved = getReservedPointsForProfile(prof.id);
+          available = bal - reserved;
+          openReqs = [];
+          for (j = 0; j < state.rewardRequests.length; j++) {
+            if (state.rewardRequests[j].profile_id === prof.id && state.rewardRequests[j].status === 'pending') {
+              openReqs.push(state.rewardRequests[j]);
+            }
+          }
+
           html.push('<div class="col-half' + (i === children.length - 1 ? ' col-half-last' : '') + '">');
           html.push('<div class="panel panel-full">');
-          html.push('<div class="panel-header" style="border-top: 3px solid ' + escapeHtml(prof.accent_color || '#38bdf8') + ';"><div class="panel-title-row" style="margin-bottom: 0;"><span class="child-name">' + escapeHtml(prof.display_name) + ' · Prämien &amp; Schwellen</span><span class="badge ' + (bal < 0 ? 'badge-rejected' : 'badge-approved') + '">' + (bal > 0 ? '+' : '') + bal + ' Pkt.</span></div></div>');
+          html.push('<div class="panel-header" style="border-top: 3px solid ' + escapeHtml(prof.accent_color || '#38bdf8') + ';"><div class="panel-title-row" style="margin-bottom: 0;"><span class="child-name">' + escapeHtml(prof.display_name) + ' · Prämien anfragen</span><span class="badge ' + (bal < 0 ? 'badge-rejected' : 'badge-approved') + '">' + (bal > 0 ? '+' : '') + bal + ' Pkt.' + (reserved > 0 ? (' · frei: ' + available) : '') + '</span></div></div>');
           html.push('<div class="panel-scroll">');
-          html.push('<div class="side-section-sub" style="margin-bottom: 6px; text-transform: uppercase;">Meilenstein-Leiter</div>');
+
+          if (openReqs.length > 0) {
+            html.push('<div class="side-section-sub" style="margin-bottom: 6px; text-transform: uppercase;">Offene Anfragen (' + reserved + ' Pkt. reserviert)</div>');
+            for (j = 0; j < openReqs.length; j++) {
+              req = openReqs[j];
+              html.push('<div class="req-pending-box"><div><div class="ms-name">' + escapeHtml(req.reward_title) + (req.reward_gaming_minutes > 0 ? (' (+' + req.reward_gaming_minutes + ' Min.)') : '') + '</div><div class="side-section-sub">-' + req.points_cost + ' Pkt. reserviert · wartet auf Eltern-Freigabe</div></div><button type="button" class="btn-cancel-req" data-cancel-req-id="' + escapeHtml(req.id) + '">Zurückziehen</button></div>');
+            }
+          }
+
+          html.push('<div class="side-section-sub" style="margin-bottom: 6px; text-transform: uppercase;">Prämien &amp; Meilensteine (ohne PIN anfragen)</div>');
           for (j = 0; j < state.milestones.length; j++) {
             ms = state.milestones[j];
+            mins = Number(ms.reward_gaming_minutes) || 0;
             pct = Math.max(0, Math.min(100, Math.round((bal / ms.points_required) * 100)));
-            missing = Math.max(0, ms.points_required - bal);
-            html.push('<div class="ms-card"><div class="ms-row"><span class="ms-name">' + ms.points_required + ' Pkt. · ' + escapeHtml(ms.title) + '</span><span class="ms-target">' + (missing === 0 ? 'Erreicht' : ('noch ' + missing + ' Pkt.')) + '</span></div><div class="progress-track" style="margin-bottom: 0;"><div class="progress-fill' + (missing === 0 ? ' is-done' : '') + '" style="width: ' + pct + '%;"></div></div></div>');
+            canReq = available >= ms.points_required;
+            blockedByRes = (bal >= ms.points_required) && !canReq;
+            missing = Math.max(0, ms.points_required - available);
+            html.push('<div class="ms-card"><div class="ms-row"><span class="ms-name">' + ms.points_required + ' Pkt. · ' + escapeHtml(ms.title) + (mins > 0 ? (' (+' + mins + ' Min.)') : '') + '</span><span class="ms-target">' + (canReq ? 'Verfügbar' : (blockedByRes ? ('Reserviert (frei: ' + available + ' Pkt.)') : ('noch ' + missing + ' Pkt.'))) + '</span></div><div class="progress-track" style="margin-bottom: 0;"><div class="progress-fill' + (canReq ? ' is-done' : '') + '" style="width: ' + pct + '%;"></div></div>');
+            html.push('<div class="ms-action-row"><span class="side-section-sub">' + (canReq ? 'Eltern geben im Admin frei' : (blockedByRes ? 'Punkte bereits in offener Anfrage' : 'Weiter Punkte sammeln')) + '</span><button type="button" class="btn-request-reward" data-req-profile-id="' + escapeHtml(prof.id) + '" data-req-milestone-id="' + escapeHtml(ms.id) + '"' + (canReq ? '' : ' disabled="disabled"') + '>Anfragen</button></div></div>');
           }
           html.push('<div class="side-section-sub" style="margin: 12px 0 6px 0; text-transform: uppercase;">Eskalationsstufen (Minus-Konto)</div>');
           for (j = 0; j < state.escalationRules.length; j++) {
@@ -2456,7 +2658,9 @@
             (cur.getAttribute('data-subtask-id') ||
               cur.getAttribute('data-complete-run-id') ||
               cur.getAttribute('data-expand-run-id') ||
-              cur.getAttribute('data-claim-task-id'))
+              cur.getAttribute('data-claim-task-id') ||
+              cur.getAttribute('data-req-milestone-id') ||
+              cur.getAttribute('data-cancel-req-id'))
           ) {
             return cur;
           }
@@ -2471,6 +2675,16 @@
         var btn = findActionButton(target);
         if (!btn || btn.disabled) return;
 
+        var reqMilestoneId = btn.getAttribute('data-req-milestone-id');
+        if (reqMilestoneId) {
+          handleRequestReward(btn.getAttribute('data-req-profile-id'), reqMilestoneId);
+          return;
+        }
+        var cancelReqId = btn.getAttribute('data-cancel-req-id');
+        if (cancelReqId) {
+          handleCancelRewardRequest(cancelReqId);
+          return;
+        }
         var claimTaskId = btn.getAttribute('data-claim-task-id');
         if (claimTaskId) {
           handleClaimPoolTask(claimTaskId, btn.getAttribute('data-claim-profile-id'));
@@ -2493,8 +2707,10 @@
       function bindEvents() {
         var mainEl = byId('kiosk-main');
         var parentsEl = byId('kiosk-parents');
+        var rewardsEl = byId('kiosk-rewards');
         if (mainEl) mainEl.onclick = handleContainerClick;
         if (parentsEl) parentsEl.onclick = handleContainerClick;
+        if (rewardsEl) rewardsEl.onclick = handleContainerClick;
 
         var btnFocus = byId('btn-view-focus');
         if (btnFocus) btnFocus.onclick = function () { state.viewMode = 'focus'; applyViewMode(); };

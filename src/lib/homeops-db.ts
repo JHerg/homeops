@@ -18,6 +18,7 @@ import type {
   Profile,
   ProfileRankInfo,
   RewardMilestone,
+  RewardRequest,
   Subtask,
   Task,
   TaskInput,
@@ -56,6 +57,22 @@ export function renderEscalationTemplate(
   return template
     .replaceAll('{name}', profile.display_name)
     .replaceAll('{balance}', String(profile.savings_points_balance));
+}
+
+export function getReservedPointsForProfile(
+  profileId: string,
+  rewardRequests: RewardRequest[]
+): number {
+  return rewardRequests
+    .filter((r) => r.profile_id === profileId && r.status === 'pending')
+    .reduce((sum, r) => sum + r.points_cost, 0);
+}
+
+export function getAvailableSavingsPoints(
+  profile: Pick<Profile, 'id' | 'savings_points_balance'>,
+  rewardRequests: RewardRequest[]
+): number {
+  return profile.savings_points_balance - getReservedPointsForProfile(profile.id, rewardRequests);
 }
 
 export function getProfileRank(profile: Profile): ProfileRankInfo {
@@ -289,6 +306,7 @@ export const homeopsDb = {
       weeklyRunsRes,
       pendingRes,
       milestonesRes,
+      rewardReqRes,
       escalationsRes,
       ledgerRes,
       settingsRes
@@ -299,6 +317,7 @@ export const homeopsDb = {
       supabase.from('task_runs').select('*').gte('run_date', weekStart).lte('run_date', runDate),
       supabase.from('task_runs').select('*').eq('status', 'pending_approval').order('submitted_at', { ascending: true }),
       supabase.from('reward_milestones').select('*').order('points_required', { ascending: true }),
+      supabase.from('reward_requests').select('*').order('requested_at', { ascending: false }).limit(60),
       supabase.from('escalation_rules').select('*').order('threshold_points', { ascending: false }),
       supabase.from('point_ledger').select('*').order('created_at', { ascending: false }).limit(50),
       supabase.from('app_settings').select('key, value')
@@ -324,6 +343,13 @@ export const homeopsDb = {
       ...p,
       role: p.role === 'parent' ? 'parent' : 'child'
     }));
+    const milestones: RewardMilestone[] = ((milestonesRes.data ?? []) as Array<RewardMilestone & { reward_gaming_minutes?: number }>).map((m) => ({
+      ...m,
+      reward_gaming_minutes: Number(m.reward_gaming_minutes) || 0
+    }));
+    const rewardRequests: RewardRequest[] = rewardReqRes.error
+      ? []
+      : ((rewardReqRes.data ?? []) as RewardRequest[]);
 
     return {
       mode: 'supabase',
@@ -334,7 +360,8 @@ export const homeopsDb = {
       taskRuns: weeklyRuns.filter((r) => r.run_date === runDate),
       weeklyRuns,
       pendingApprovals: (pendingRes.data ?? []) as TaskRun[],
-      milestones: (milestonesRes.data ?? []) as RewardMilestone[],
+      milestones,
+      rewardRequests,
       escalationRules: (escalationsRes.data ?? []) as EscalationRule[],
       ledger: (ledgerRes.data ?? []) as PointLedgerEntry[],
       settings: parseSettings(settingsRes.data as Array<{ key: string; value: string }> | null)
@@ -462,17 +489,81 @@ export const homeopsDb = {
     runDate = getLocalIsoDate()
   ): Promise<Profile> {
     if (profile.savings_points_balance < milestone.points_required) {
-      throw new Error('Nicht genügend Sparpunkte für diesen Meilenstein.');
+      throw new Error('Nicht genügend Sparpunkte für diese Prämie.');
     }
+    const mins = Number(milestone.reward_gaming_minutes) || 0;
+    const reason =
+      mins > 0
+        ? `Prämie eingelöst: ${milestone.title} (+${mins} Min. Spielzeit)`
+        : `Prämie eingelöst: ${milestone.title}`;
     return this.adjustBalance({
       profileId: profile.id,
-      gamingDelta: 0,
+      gamingDelta: mins,
       savingsDelta: -milestone.points_required,
-      reason: `Meilenstein eingelöst: ${milestone.title}`,
+      reason,
       entryType: 'milestone_redeem',
       createdBy: 'parent',
       runDate
     });
+  },
+
+  async requestReward(
+    profileId: string,
+    milestoneId: string,
+    childNote: string | null = null,
+    runDate = getLocalIsoDate()
+  ): Promise<RewardRequest> {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      return demoStore.requestReward(profileId, milestoneId, childNote, runDate);
+    }
+
+    const { data, error } = await supabase.rpc('request_reward_redemption', {
+      p_profile_id: profileId,
+      p_milestone_id: milestoneId,
+      p_child_note: childNote
+    });
+    if (error) {
+      throw new Error(`Prämien-Anfrage fehlgeschlagen: ${error.message}`);
+    }
+    return data as RewardRequest;
+  },
+
+  async reviewRewardRequest(
+    requestId: string,
+    decision: 'approve' | 'reject',
+    comment: string | null = null,
+    runDate = getLocalIsoDate()
+  ): Promise<RewardRequest> {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      return demoStore.reviewRewardRequest(requestId, decision, comment, runDate);
+    }
+
+    const { data, error } = await supabase.rpc('review_reward_request', {
+      p_request_id: requestId,
+      p_decision: decision,
+      p_comment: comment
+    });
+    if (error) {
+      throw new Error(`Prämien-Prüfung fehlgeschlagen: ${error.message}`);
+    }
+    return data as RewardRequest;
+  },
+
+  async cancelRewardRequest(requestId: string, runDate = getLocalIsoDate()): Promise<RewardRequest> {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      return demoStore.cancelRewardRequest(requestId, runDate);
+    }
+
+    const { data, error } = await supabase.rpc('cancel_reward_request', {
+      p_request_id: requestId
+    });
+    if (error) {
+      throw new Error(`Prämien-Anfrage konnte nicht zurückgezogen werden: ${error.message}`);
+    }
+    return data as RewardRequest;
   },
 
   async updateGamingSession(
@@ -497,6 +588,44 @@ export const homeopsDb = {
       .single();
 
     if (error) throw new Error(`Spielzeit-Status konnte nicht aktualisiert werden: ${error.message}`);
+    return data as Profile;
+  },
+
+  async finishGamingSession(
+    profileId: string,
+    usedMinutes: number | null = null,
+    runDate = getLocalIsoDate()
+  ): Promise<Profile> {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      return demoStore.finishGamingSession(profileId, usedMinutes, runDate);
+    }
+
+    const { data, error } = await supabase.rpc('finish_gaming_session', {
+      p_profile_id: profileId,
+      p_used_minutes: usedMinutes
+    });
+
+    if (error) {
+      // Fallback falls Migration 20260104000000 noch nicht eingespielt wurde
+      if (error.code === 'PGRST202' || error.code === '42883') {
+        await this.updateGamingSession(profileId, null, 0, runDate);
+        if (usedMinutes && usedMinutes > 0) {
+          return this.adjustBalance({
+            profileId,
+            gamingDelta: -usedMinutes,
+            savingsDelta: 0,
+            reason: `Spielzeit genutzt (${usedMinutes} Min.)`,
+            entryType: 'gaming_spend',
+            createdBy: 'child',
+            runDate
+          });
+        }
+        const { data: prof } = await supabase.from('profiles').select('*').eq('id', profileId).single();
+        return prof as Profile;
+      }
+      throw new Error(`Spielzeit konnte nicht abgebucht werden: ${error.message}`);
+    }
     return data as Profile;
   },
 
@@ -577,6 +706,7 @@ export const homeopsDb = {
       title: input.title.trim(),
       description: input.description?.trim() || null,
       points_required: input.points_required,
+      reward_gaming_minutes: Math.max(0, Number(input.reward_gaming_minutes) || 0),
       sort_order: input.sort_order,
       is_active: input.is_active ?? true
     };

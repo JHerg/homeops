@@ -1,5 +1,5 @@
 import { Award, CalendarDays, CheckCircle2, Clock, Focus, ShieldAlert } from 'lucide-react';
-import type { DashboardData, Profile } from '../types/homeops';
+import type { DashboardData, Profile, RewardMilestone } from '../types/homeops';
 import {
   buildTasksWithRunsForProfile,
   getActiveEscalations,
@@ -18,6 +18,8 @@ interface OverviewModesProps {
   onModeChange: (mode: OverviewMode) => void;
   onOpenProfile: (slug: string) => void;
   onClaimPoolTask: (taskId: string, profileId: string, taskTitle: string, memberName: string) => Promise<void>;
+  onRequestReward: (profile: Profile, milestone: RewardMilestone) => Promise<void>;
+  onCancelRewardRequest: (requestId: string) => Promise<void>;
 }
 
 const WEEKDAYS = [
@@ -46,7 +48,9 @@ export function OverviewModes({
   mode,
   onModeChange,
   onOpenProfile,
-  onClaimPoolTask
+  onClaimPoolTask,
+  onRequestReward,
+  onCancelRewardRequest
 }: OverviewModesProps) {
   const todayDow = getIsoWeekdayFromIsoDate(data.runDate);
   const childProfiles = data.profiles.filter((p) => p.role === 'child');
@@ -432,7 +436,13 @@ export function OverviewModes({
                     </span>
                   </div>
                 </div>
-                <MilestoneLadder profile={prof} milestones={data.milestones} />
+                <MilestoneLadder
+                  profile={prof}
+                  milestones={data.milestones}
+                  rewardRequests={data.rewardRequests}
+                  onRequestReward={onRequestReward}
+                  onCancelRequest={onCancelRewardRequest}
+                />
                 <EscalationPanel profile={prof} rules={data.escalationRules} showAllTemplates={true} />
               </div>
             ))}
