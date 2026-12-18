@@ -1,5 +1,14 @@
 import { getSupabaseClient, isSupabaseConfigured } from './supabase';
 import {
+  formatIntervalLabel,
+  formatShortGermanDate,
+  getIsoWeekDates,
+  getIsoWeekMondayIso,
+  getIsoWeekdayUtc,
+  isTaskDueOnDate,
+  shiftIsoDateUtc
+} from './task-schedule';
+import {
   demoStore,
   getLocalIsoDate,
   getIsoWeekdayFromIsoDate,
@@ -27,7 +36,18 @@ import type {
   WeeklyTeamStats
 } from '../types/homeops';
 
-export { getLocalIsoDate, getIsoWeekdayFromIsoDate, shiftIsoDate };
+export {
+  formatIntervalLabel,
+  formatShortGermanDate,
+  getIsoWeekDates,
+  getIsoWeekMondayIso,
+  getIsoWeekdayFromIsoDate,
+  getIsoWeekdayUtc,
+  getLocalIsoDate,
+  isTaskDueOnDate,
+  shiftIsoDate,
+  shiftIsoDateUtc
+};
 
 // ============================================================================
 // Pure Domain & Gamification Helpers (altersgerecht & sachlich)
@@ -145,7 +165,6 @@ export function buildTasksWithRunsForProfile(
   taskRuns: TaskRun[],
   runDate: string
 ): TaskWithRun[] {
-  const dow = getIsoWeekdayFromIsoDate(runDate);
   const taskMap = new Map(tasks.map((t) => [t.id, t]));
   const runsForDate = taskRuns.filter((r) => r.run_date === runDate);
   const runByTask = new Map<string, TaskRun>();
@@ -154,12 +173,13 @@ export function buildTasksWithRunsForProfile(
   }
 
   // 1. Regulär zugewiesene Tagesaufgaben dieses Familienmitglieds
+  //    Falls für heute bereits ein task_run existiert (z. B. schon abgehakt), bleibt dieser sichtbar!
   const assignedTasks = tasks
     .filter(
       (t) =>
         t.profile_id === profileId &&
         t.is_active &&
-        (t.due_weekdays.length === 0 || t.due_weekdays.includes(dow))
+        (runByTask.has(t.id) || isTaskDueOnDate(t, runDate))
     )
     .sort((a, b) => a.sort_order - b.sort_order);
 
@@ -368,6 +388,11 @@ export const homeopsDb = {
       ...p,
       role: p.role === 'parent' ? 'parent' : 'child'
     }));
+    const tasks: Task[] = ((tasksRes.data ?? []) as Array<Task & { interval_weeks?: number | null; anchor_date?: string | null }>).map((t) => ({
+      ...t,
+      interval_weeks: Math.max(1, Math.floor(Number(t.interval_weeks) || 1)),
+      anchor_date: (t.anchor_date || '').trim() || runDate
+    }));
     const milestones: RewardMilestone[] = ((milestonesRes.data ?? []) as Array<RewardMilestone & { reward_gaming_minutes?: number; profile_id?: string | null }>).map((m) => ({
       ...m,
       profile_id: m.profile_id ?? null,
@@ -385,7 +410,7 @@ export const homeopsDb = {
       mode: 'supabase',
       runDate,
       profiles,
-      tasks: (tasksRes.data ?? []) as Task[],
+      tasks,
       subtasks: (subtasksRes.data ?? []) as Subtask[],
       taskRuns: weeklyRuns.filter((r) => r.run_date === runDate),
       weeklyRuns,
@@ -693,6 +718,12 @@ export const homeopsDb = {
       return demoStore.upsertTask(input, runDate);
     }
 
+    const isPoolOrFlexible = input.profile_id === null || input.due_weekdays.length === 0;
+    const normalizedInterval = isPoolOrFlexible
+      ? 1
+      : Math.max(1, Math.floor(Number(input.interval_weeks) || 1));
+    const normalizedAnchor = (input.anchor_date || '').trim() || getIsoWeekMondayIso(runDate);
+
     const taskPayload = {
       profile_id: input.profile_id,
       title: input.title.trim(),
@@ -700,6 +731,8 @@ export const homeopsDb = {
       category: input.category.trim() || 'Haushalt',
       approval_mode: input.approval_mode,
       due_weekdays: input.due_weekdays,
+      interval_weeks: normalizedInterval,
+      anchor_date: normalizedAnchor,
       reward_gaming_minutes: input.reward_gaming_minutes,
       reward_savings_points: input.reward_savings_points,
       penalty_points: input.penalty_points,

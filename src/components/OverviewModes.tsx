@@ -1,11 +1,15 @@
+import { useState } from 'react';
 import { Award, CalendarDays, CheckCircle2, Clock, Focus, ShieldAlert } from 'lucide-react';
 import type { DashboardData, Profile, RewardMilestone } from '../types/homeops';
 import {
   buildTasksWithRunsForProfile,
+  formatIntervalLabel,
+  formatShortGermanDate,
   getActiveEscalations,
-  getIsoWeekdayFromIsoDate,
+  getIsoWeekDates,
   getMilestonesForProfile,
-  getProfileRank
+  getProfileRank,
+  isTaskDueOnDate
 } from '../lib/homeops-db';
 import { TeamAndPoolPanel } from './TeamAndPoolPanel';
 import { MilestoneLadder } from './MilestoneLadder';
@@ -53,7 +57,9 @@ export function OverviewModes({
   onRequestReward,
   onCancelRewardRequest
 }: OverviewModesProps) {
-  const todayDow = getIsoWeekdayFromIsoDate(data.runDate);
+  const [weekOffset, setWeekOffset] = useState<0 | 1>(0);
+  const weekDates = getIsoWeekDates(data.runDate, weekOffset);
+  const weekRangeLabel = `Mo ${formatShortGermanDate(weekDates[0])} – So ${formatShortGermanDate(weekDates[6])}`;
   const childProfiles = data.profiles.filter((p) => p.role === 'child');
   const parentProfiles = data.profiles.filter((p) => p.role === 'parent');
 
@@ -347,14 +353,38 @@ export function OverviewModes({
       {/* MODUS 2: WOCHEN-PLAN (ALLE FAMILIENMITGLIEDER) */}
       {mode === 'week' && (
         <div className="stack">
+          <div className="card row-between" style={{ padding: '10px 14px' }}>
+            <div className="row" style={{ gap: 8 }}>
+              <div className="filter-chips" role="group" aria-label="Wochenauswahl">
+                <button
+                  type="button"
+                  className={`filter-chip ${weekOffset === 0 ? 'active' : ''}`}
+                  onClick={() => setWeekOffset(0)}
+                >
+                  Diese Woche
+                </button>
+                <button
+                  type="button"
+                  className={`filter-chip ${weekOffset === 1 ? 'active' : ''}`}
+                  onClick={() => setWeekOffset(1)}
+                >
+                  Nächste Woche
+                </button>
+              </div>
+            </div>
+            <span className="small muted tabular" style={{ fontWeight: 600 }}>
+              {weekRangeLabel}
+            </span>
+          </div>
+
           {data.profiles.map((prof) => {
             const profTasks = data.tasks.filter((t) => t.profile_id === prof.id && t.is_active);
-            const weeklyGamingPotential = WEEKDAYS.reduce((acc, wd) => {
-              const due = profTasks.filter((t) => t.due_weekdays.length === 0 || t.due_weekdays.includes(wd.num));
+            const weeklyGamingPotential = weekDates.reduce((acc, dayIso) => {
+              const due = profTasks.filter((t) => isTaskDueOnDate(t, dayIso));
               return acc + due.reduce((s, t) => s + t.reward_gaming_minutes, 0);
             }, 0);
-            const weeklyPointsPotential = WEEKDAYS.reduce((acc, wd) => {
-              const due = profTasks.filter((t) => t.due_weekdays.length === 0 || t.due_weekdays.includes(wd.num));
+            const weeklyPointsPotential = weekDates.reduce((acc, dayIso) => {
+              const due = profTasks.filter((t) => isTaskDueOnDate(t, dayIso));
               return acc + due.reduce((s, t) => s + t.reward_savings_points, 0);
             }, 0);
 
@@ -367,7 +397,7 @@ export function OverviewModes({
                 <div className="row-between">
                   <div>
                     <h3 className="card-title">
-                      {prof.display_name} ({prof.role === 'parent' ? 'Eltern' : `${prof.age} J.`}) – Wochen-Plan (Mo–So)
+                      {prof.display_name} ({prof.role === 'parent' ? 'Eltern' : `${prof.age} J.`}) – Wochen-Plan ({weekRangeLabel})
                     </h3>
                     <div className="small muted">
                       Wochenpotenzial:{' '}
@@ -385,29 +415,37 @@ export function OverviewModes({
                 </div>
 
                 <div className="week-grid">
-                  {WEEKDAYS.map((wd) => {
-                    const due = profTasks.filter(
-                      (t) => t.due_weekdays.length === 0 || t.due_weekdays.includes(wd.num)
-                    );
-                    const isToday = wd.num === todayDow;
+                  {WEEKDAYS.map((wd, idx) => {
+                    const dayIso = weekDates[idx];
+                    const due = profTasks.filter((t) => isTaskDueOnDate(t, dayIso));
+                    const isToday = dayIso === data.runDate;
                     return (
                       <div key={wd.num} className={`week-day-col ${isToday ? 'is-today' : ''}`}>
                         <div className="row-between" style={{ marginBottom: 6 }}>
-                          <strong>{wd.short}</strong>
+                          <strong>
+                            {wd.short}{' '}
+                            <span className="muted small tabular" style={{ fontWeight: 400 }}>
+                              {formatShortGermanDate(dayIso)}
+                            </span>
+                          </strong>
                           {isToday && <span className="pill live">Heute</span>}
                         </div>
                         {due.length === 0 ? (
                           <div className="small muted">Frei</div>
                         ) : (
                           <div className="stack" style={{ gap: 5 }}>
-                            {due.map((t) => (
-                              <div key={t.id} className="week-task-chip">
-                                <div className="week-task-name">{t.title}</div>
-                                <div className="week-task-meta">
-                                  {t.approval_mode === 'trust_auto' || prof.role === 'parent' ? 'Direkt' : 'Freigabe'} · +{t.reward_savings_points}P
+                            {due.map((t) => {
+                              const intervalBadge = formatIntervalLabel(t.interval_weeks, 'badge');
+                              return (
+                                <div key={t.id} className="week-task-chip">
+                                  <div className="week-task-name">{t.title}</div>
+                                  <div className="week-task-meta">
+                                    {t.approval_mode === 'trust_auto' || prof.role === 'parent' ? 'Direkt' : 'Freigabe'} · +{t.reward_savings_points}P
+                                    {intervalBadge ? ` · ${intervalBadge}` : ''}
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>

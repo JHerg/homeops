@@ -51,6 +51,8 @@ export interface Task {
   category: string;
   approval_mode: ApprovalMode;
   due_weekdays: number[]; // 1 = Mo .. 7 = So; leer = flexibel / Pool
+  interval_weeks: number; // 1 = jede Woche, 2 = alle 2 Wochen (14-tägig), ...
+  anchor_date: string; // YYYY-MM-DD (Referenzdatum / Startwoche)
   reward_gaming_minutes: number;
   reward_savings_points: number;
   penalty_points: number;
@@ -180,6 +182,8 @@ export interface TaskInput {
   category: string;
   approval_mode: ApprovalMode;
   due_weekdays: number[];
+  interval_weeks?: number;
+  anchor_date?: string;
   reward_gaming_minutes: number;
   reward_savings_points: number;
   penalty_points: number;

@@ -23,6 +23,7 @@ import type {
 } from '../types/homeops';
 import { EscalationPanel } from './EscalationPanel';
 import { MilestoneLadder } from './MilestoneLadder';
+import { formatShortGermanDate, getIsoWeekMondayIso } from '../lib/homeops-db';
 
 interface ParentAdminViewProps {
   data: DashboardData;
@@ -101,6 +102,8 @@ export function ParentAdminView({
   const [taskCategory, setTaskCategory] = useState('Haushalt');
   const [taskMode, setTaskMode] = useState<ApprovalMode>('parent_approval');
   const [taskWeekdays, setTaskWeekdays] = useState<number[]>([1, 2, 3, 4, 5, 6, 7]);
+  const [taskIntervalWeeks, setTaskIntervalWeeks] = useState<number>(1);
+  const [taskAnchorDate, setTaskAnchorDate] = useState<string>(() => getIsoWeekMondayIso(data.runDate, 0));
   const [taskGaming, setTaskGaming] = useState('15');
   const [taskSavings, setTaskSavings] = useState('4');
   const [taskPenalty, setTaskPenalty] = useState('5');
@@ -206,6 +209,8 @@ export function ParentAdminView({
     setTaskCategory(task.category);
     setTaskMode(task.approval_mode);
     setTaskWeekdays([...task.due_weekdays]);
+    setTaskIntervalWeeks(Math.max(1, Number(task.interval_weeks) || 1));
+    setTaskAnchorDate((task.anchor_date || '').trim() || getIsoWeekMondayIso(data.runDate, 0));
     setTaskGaming(String(task.reward_gaming_minutes));
     setTaskSavings(String(task.reward_savings_points));
     setTaskPenalty(String(task.penalty_points));
@@ -217,6 +222,8 @@ export function ParentAdminView({
     setEditingTaskId(null);
     setTaskTitle('');
     setTaskDescription('');
+    setTaskIntervalWeeks(1);
+    setTaskAnchorDate(getIsoWeekMondayIso(data.runDate, 0));
     setTaskSubtasksText('');
   }
 
@@ -279,6 +286,8 @@ export function ParentAdminView({
       category: isPool ? 'Bonus-Börse' : (taskCategory.trim() || 'Haushalt'),
       approval_mode: taskMode,
       due_weekdays: isPool ? [] : taskWeekdays,
+      interval_weeks: isPool || taskWeekdays.length === 0 ? 1 : taskIntervalWeeks,
+      anchor_date: isPool ? getIsoWeekMondayIso(data.runDate, 0) : (taskAnchorDate || getIsoWeekMondayIso(data.runDate, 0)),
       reward_gaming_minutes: Math.max(0, Number(taskGaming) || 0),
       reward_savings_points: Math.max(0, Number(taskSavings) || 0),
       penalty_points: isPool ? 0 : Math.max(0, Number(taskPenalty) || 0),
@@ -840,6 +849,58 @@ export function ParentAdminView({
               </div>
             </div>
 
+            {taskProfileId !== '__pool__' && (
+              <div className="stack" style={{ gap: 8 }}>
+                <div className="grid-2">
+                  <div>
+                    <label className="label">Wiederholung</label>
+                    <select
+                      className="select"
+                      value={String(taskIntervalWeeks)}
+                      onChange={(e) => setTaskIntervalWeeks(Math.max(1, Number(e.target.value) || 1))}
+                    >
+                      <option value="1">Jede Woche (1)</option>
+                      <option value="2">Alle 2 Wochen (14-tägig)</option>
+                      <option value="3">Alle 3 Wochen</option>
+                      <option value="4">Alle 4 Wochen</option>
+                    </select>
+                  </div>
+
+                  {taskIntervalWeeks > 1 && (
+                    <div>
+                      <label className="label">Startwoche / Referenzdatum</label>
+                      <input
+                        className="input"
+                        type="date"
+                        value={taskAnchorDate}
+                        onChange={(e) => setTaskAnchorDate(e.target.value)}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {taskIntervalWeeks > 1 && (
+                  <div className="row" style={{ gap: 6 }}>
+                    <span className="small muted">Schnellwahl Startwoche:</span>
+                    <button
+                      type="button"
+                      className="filter-chip"
+                      onClick={() => setTaskAnchorDate(getIsoWeekMondayIso(data.runDate, 0))}
+                    >
+                      Diese Woche (Mo {formatShortGermanDate(getIsoWeekMondayIso(data.runDate, 0))})
+                    </button>
+                    <button
+                      type="button"
+                      className="filter-chip"
+                      onClick={() => setTaskAnchorDate(getIsoWeekMondayIso(data.runDate, 1))}
+                    >
+                      Nächste Woche (Mo {formatShortGermanDate(getIsoWeekMondayIso(data.runDate, 1))})
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="stack" style={{ gap: 8 }}>
               <div className="row-between">
                 <label className="label" style={{ marginBottom: 0 }}>
@@ -935,6 +996,9 @@ export function ParentAdminView({
                         <strong>{prof ? prof.display_name : 'Bonus-Börse'}: {task.title}</strong>
                         <div className="small muted">
                           {task.approval_mode === 'trust_auto' ? 'Direkt' : 'Eltern-Freigabe'} · +{task.reward_gaming_minutes}m / +{task.reward_savings_points}P
+                          {task.profile_id !== null && task.interval_weeks > 1
+                            ? ` · alle ${task.interval_weeks} Wo. · ab ${formatShortGermanDate(task.anchor_date)}`
+                            : ''}
                           {task.penalty_points > 0 ? ` · Strafe -${task.penalty_points}P` : ''}
                         </div>
                       </div>

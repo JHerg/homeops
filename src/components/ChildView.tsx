@@ -7,6 +7,7 @@ import type {
   TaskWithRun
 } from '../types/homeops';
 import {
+  formatIntervalLabel,
   getPoolTasksForToday,
   getProfileRank,
   getWeeklyTeamStats
@@ -273,6 +274,9 @@ export function ChildView({
                             <strong>{task.title}</strong>
                             <span className="pill">{task.category}</span>
                             {isPoolClaim && <span className="pill live">Bonus-Börse</span>}
+                            {!isPoolClaim && formatIntervalLabel(task.interval_weeks, 'short') && (
+                              <span className="pill">{formatIntervalLabel(task.interval_weeks, 'short')}</span>
+                            )}
                           </div>
                           {task.description && (
                             <div className="muted small" style={{ marginTop: 2 }}>{task.description}</div>

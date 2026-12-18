@@ -958,6 +958,54 @@
       margin-top: 1px;
     }
 
+    .week-toolbar {
+      background-color: #111a2e;
+      border: 1px solid #22304d;
+      border-radius: 9px;
+      padding: 7px 10px;
+      margin-bottom: 8px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+    }
+
+    .week-switch-group {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+    }
+
+    .week-switch-btn {
+      min-height: 30px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid #2b3c60;
+      background-color: #0e1629;
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-right: 6px;
+      -webkit-appearance: none;
+    }
+
+    .week-switch-btn.is-active {
+      border-color: #0ea5e9;
+      background-color: #0284c7;
+      color: #ffffff;
+    }
+
+    .badge-interval {
+      background-color: #1e293b;
+      border: 1px solid #334155;
+      color: #cbd5e1;
+      margin-left: 6px;
+    }
+
     .ms-card {
       background-color: #0e1629;
       border: 1px solid #22304d;
@@ -1284,6 +1332,7 @@
       var state = {
         mode: 'demo',
         viewMode: 'focus', // 'focus' | 'parents' | 'week' | 'rewards'
+        weekOffset: 0, // 0 = Diese Woche, 1 = Naechste Woche
         nightMode: false,
         supabaseUrl: '',
         supabaseKey: '',
@@ -1347,6 +1396,74 @@
       function getTodayIsoWeekday() {
         var day = new Date().getDay();
         return day === 0 ? 7 : day;
+      }
+
+      var DAY_MS = 86400000;
+
+      function parseIsoDateToUtcMs(isoDate) {
+        var parts = String(isoDate || '').replace(/^\s+|\s+$/g, '').split('-');
+        var y = Number(parts[0]);
+        var m = Number(parts[1]);
+        var d = Number(parts[2]);
+        return Date.UTC(y, m - 1, d);
+      }
+
+      function formatUtcMsToIsoDate(utcMs) {
+        var dt = new Date(utcMs);
+        return dt.getUTCFullYear() + '-' + pad2(dt.getUTCMonth() + 1) + '-' + pad2(dt.getUTCDate());
+      }
+
+      function getIsoWeekdayUtc(isoDate) {
+        var utcDay = new Date(parseIsoDateToUtcMs(isoDate)).getUTCDay();
+        return utcDay === 0 ? 7 : utcDay;
+      }
+
+      function getIsoWeekMondayUtcMs(isoDate) {
+        var utcMs = parseIsoDateToUtcMs(isoDate);
+        var isoDow = getIsoWeekdayUtc(isoDate);
+        return utcMs - (isoDow - 1) * DAY_MS;
+      }
+
+      function getIsoWeekDates(referenceIsoDate, weekOffset) {
+        var offset = Number(weekOffset) || 0;
+        var mondayMs = getIsoWeekMondayUtcMs(referenceIsoDate) + offset * 7 * DAY_MS;
+        var out = [];
+        var i;
+        for (i = 0; i < 7; i++) {
+          out.push(formatUtcMsToIsoDate(mondayMs + i * DAY_MS));
+        }
+        return out;
+      }
+
+      function formatShortGermanDate(isoDate) {
+        var parts = String(isoDate || '').replace(/^\s+|\s+$/g, '').split('-');
+        if (parts.length !== 3) return isoDate || '';
+        return parts[2] + '.' + parts[1] + '.';
+      }
+
+      function formatIntervalBadge(intervalWeeks, preferFortnight) {
+        var n = Math.floor(Number(intervalWeeks) || 1);
+        if (n <= 1) return '';
+        if (preferFortnight && n === 2) return '14-tägig';
+        return 'alle ' + n + ' Wo.';
+      }
+
+      function isTaskDueOnDate(task, isoDate) {
+        if (!task) return false;
+        if (!task.due_weekdays || task.due_weekdays.length === 0) return true;
+        var isoDow = getIsoWeekdayUtc(isoDate);
+        if (!arrayContains(task.due_weekdays, isoDow)) return false;
+
+        var intervalWeeks = Math.floor(Number(task.interval_weeks) || 1);
+        if (intervalWeeks < 1) intervalWeeks = 1;
+        var anchorIso = task.anchor_date ? String(task.anchor_date).replace(/^\s+|\s+$/g, '') : '';
+        if (!anchorIso) return true;
+
+        var runMondayMs = getIsoWeekMondayUtcMs(isoDate);
+        var anchorMondayMs = getIsoWeekMondayUtcMs(anchorIso);
+        var diffDays = Math.round((runMondayMs - anchorMondayMs) / DAY_MS);
+        var weekDiff = Math.floor(diffDays / 7);
+        return weekDiff >= 0 && (weekDiff % intervalWeeks) === 0;
       }
 
       function arrayContains(arr, val) {
@@ -1600,19 +1717,19 @@
         ];
 
         state.tasks = [
-          { id: 't-h1', profile_id: 'p-helene', title: 'Küche & Spülmaschine', approval_mode: 'parent_approval', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 20, reward_savings_points: 5, penalty_points: 5 },
-          { id: 't-h2', profile_id: 'p-helene', title: 'Zimmer-Check', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 15, reward_savings_points: 4, penalty_points: 4 },
-          { id: 't-h3', profile_id: 'p-helene', title: 'Wäsche & Ordnung Flur', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 15, reward_savings_points: 4, penalty_points: 4 },
-          { id: 't-j1', profile_id: 'p-jacob',  title: 'Müll & Altpapier', approval_mode: 'parent_approval', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 20, reward_savings_points: 5, penalty_points: 5 },
-          { id: 't-j2', profile_id: 'p-jacob',  title: 'Zimmer-Basischeck', approval_mode: 'parent_approval', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 15, reward_savings_points: 4, penalty_points: 5 },
-          { id: 't-j3', profile_id: 'p-jacob',  title: 'Esstisch & Wohnzimmer', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 15, reward_savings_points: 4, penalty_points: 4 },
-          { id: 't-m1', profile_id: 'p-mama',   title: 'Wäsche waschen & aufhängen', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 0, reward_savings_points: 6, penalty_points: 0 },
-          { id: 't-m2', profile_id: 'p-mama',   title: 'Einkauf & Vorrats-Check', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 0, reward_savings_points: 5, penalty_points: 0 },
-          { id: 't-p1', profile_id: 'p-papa',   title: 'Kochen & Küche abends klar', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 0, reward_savings_points: 6, penalty_points: 0 },
-          { id: 't-p2', profile_id: 'p-papa',   title: 'Bad & Handtücher-Check', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], reward_gaming_minutes: 0, reward_savings_points: 5, penalty_points: 0 },
-          { id: 't-pool1', profile_id: null, title: 'Flur & Wohnzimmer saugen', approval_mode: 'parent_approval', due_weekdays: [], reward_gaming_minutes: 20, reward_savings_points: 8, penalty_points: 0 },
-          { id: 't-pool2', profile_id: null, title: 'Altglas & Pfand sortieren', approval_mode: 'trust_auto', due_weekdays: [], reward_gaming_minutes: 15, reward_savings_points: 6, penalty_points: 0 },
-          { id: 't-pool3', profile_id: null, title: 'Einkäufe komplett einräumen', approval_mode: 'trust_auto', due_weekdays: [], reward_gaming_minutes: 10, reward_savings_points: 5, penalty_points: 0 }
+          { id: 't-h1', profile_id: 'p-helene', title: 'Küche & Spülmaschine', approval_mode: 'parent_approval', due_weekdays: [1,2,3,4,5,6,7], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 20, reward_savings_points: 5, penalty_points: 5 },
+          { id: 't-h2', profile_id: 'p-helene', title: 'Zimmer-Check', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 15, reward_savings_points: 4, penalty_points: 4 },
+          { id: 't-h3', profile_id: 'p-helene', title: 'Wäsche & Ordnung Flur', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 15, reward_savings_points: 4, penalty_points: 4 },
+          { id: 't-j1', profile_id: 'p-jacob',  title: 'Müll & Altpapier', approval_mode: 'parent_approval', due_weekdays: [1,2,3,4,5,6,7], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 20, reward_savings_points: 5, penalty_points: 5 },
+          { id: 't-j2', profile_id: 'p-jacob',  title: 'Zimmer-Basischeck', approval_mode: 'parent_approval', due_weekdays: [1,2,3,4,5,6,7], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 15, reward_savings_points: 4, penalty_points: 5 },
+          { id: 't-j3', profile_id: 'p-jacob',  title: 'Esstisch & Wohnzimmer', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 15, reward_savings_points: 4, penalty_points: 4 },
+          { id: 't-m1', profile_id: 'p-mama',   title: 'Wäsche waschen & aufhängen', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 0, reward_savings_points: 6, penalty_points: 0 },
+          { id: 't-m2', profile_id: 'p-mama',   title: 'Einkauf & Vorrats-Check', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 0, reward_savings_points: 5, penalty_points: 0 },
+          { id: 't-p1', profile_id: 'p-papa',   title: 'Kochen & Küche abends klar', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 0, reward_savings_points: 6, penalty_points: 0 },
+          { id: 't-p2', profile_id: 'p-papa',   title: 'Bad & Handtücher-Check', approval_mode: 'trust_auto', due_weekdays: [1,2,3,4,5,6,7], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 0, reward_savings_points: 5, penalty_points: 0 },
+          { id: 't-pool1', profile_id: null, title: 'Flur & Wohnzimmer saugen', approval_mode: 'parent_approval', due_weekdays: [], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 20, reward_savings_points: 8, penalty_points: 0 },
+          { id: 't-pool2', profile_id: null, title: 'Altglas & Pfand sortieren', approval_mode: 'trust_auto', due_weekdays: [], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 15, reward_savings_points: 6, penalty_points: 0 },
+          { id: 't-pool3', profile_id: null, title: 'Einkäufe komplett einräumen', approval_mode: 'trust_auto', due_weekdays: [], interval_weeks: 1, anchor_date: today, reward_gaming_minutes: 10, reward_savings_points: 5, penalty_points: 0 }
         ];
 
         state.subtasks = [
@@ -2313,16 +2430,17 @@
           if (activeEscalations[i].blocks_gaming) gamingLocked = true;
         }
 
-        // 1. Zugewiesene Aufgaben
+        // 1. Zugewiesene Aufgaben (bestehende heutige task_runs bleiben stets sichtbar)
+        var todayIso = state.currentRunDate || getTodayIsoDate();
         for (i = 0; i < state.tasks.length; i++) {
           t = state.tasks[i];
           if (t.profile_id !== profile.id) continue;
-          if (t.due_weekdays && t.due_weekdays.length > 0 && !arrayContains(t.due_weekdays, dow)) continue;
-          seenTaskIds[t.id] = true;
           run = null;
           for (j = 0; j < state.taskRuns.length; j++) {
             if (state.taskRuns[j].task_id === t.id) { run = state.taskRuns[j]; break; }
           }
+          if (!run && !isTaskDueOnDate(t, todayIso)) continue;
+          seenTaskIds[t.id] = true;
           subs = getSubtasksForTask(t.id);
           doneCount = 0;
           if (run && run.completed_subtask_ids) {
@@ -2413,9 +2531,10 @@
             continue;
           }
 
+          var intervalTag = !dueEntries[i].isPool ? formatIntervalBadge(t.interval_weeks, false) : '';
           html.push('<div class="task-card ' + meta.cardCls + '">');
           html.push('<div class="task-top">');
-          html.push('<div class="task-title">' + escapeHtml(t.title) + (dueEntries[i].isPool ? '<span class="badge badge-pool">Bonus</span>' : '') + '</div>');
+          html.push('<div class="task-title">' + escapeHtml(t.title) + (dueEntries[i].isPool ? '<span class="badge badge-pool">Bonus</span>' : '') + (intervalTag ? ('<span class="badge badge-interval">' + escapeHtml(intervalTag) + '</span>') : '') + '</div>');
           if (run && run.status === 'approved') {
             html.push('<button type="button" class="badge badge-approved" style="border:0;cursor:pointer;" data-expand-run-id="' + escapeHtml(run.id) + '">Einklappen</button>');
           } else {
@@ -2621,27 +2740,40 @@
         var el = byId('week-content');
         if (!el) return;
         var days = [{ num: 1, label: 'Mo' }, { num: 2, label: 'Di' }, { num: 3, label: 'Mi' }, { num: 4, label: 'Do' }, { num: 5, label: 'Fr' }, { num: 6, label: 'Sa' }, { num: 7, label: 'So' }];
-        var todayDow = getTodayIsoWeekday();
+        var todayIso = state.currentRunDate || getTodayIsoDate();
+        var weekDates = getIsoWeekDates(todayIso, state.weekOffset);
+        var rangeLabel = 'Mo ' + formatShortGermanDate(weekDates[0]) + ' – So ' + formatShortGermanDate(weekDates[6]);
         var html = [];
-        var i, j, k, prof, day, t, count;
+        var i, j, k, prof, day, dayIso, isToday, t, count, intervalTag;
+
+        html.push('<div class="week-toolbar">');
+        html.push('<div class="week-switch-group">');
+        html.push('<button type="button" class="week-switch-btn' + (state.weekOffset === 0 ? ' is-active' : '') + '" data-week-offset="0">Diese Woche</button>');
+        html.push('<button type="button" class="week-switch-btn' + (state.weekOffset === 1 ? ' is-active' : '') + '" data-week-offset="1">Nächste Woche</button>');
+        html.push('</div>');
+        html.push('<span class="side-section-sub">' + escapeHtml(rangeLabel) + '</span>');
+        html.push('</div>');
 
         for (i = 0; i < state.profiles.length; i++) {
           prof = state.profiles[i];
           html.push('<div class="panel week-panel">');
           html.push('<div class="panel-header" style="border-top: 3px solid ' + escapeHtml(prof.accent_color || '#38bdf8') + ';">');
-          html.push('<div class="panel-title-row" style="margin-bottom: 0;"><span class="child-name">' + escapeHtml(prof.display_name) + ' – Wochen-Plan (Mo–So)</span><span class="side-section-sub">Stand: ' + (prof.savings_points_balance > 0 ? '+' : '') + prof.savings_points_balance + ' Pkt. · Streak ' + (prof.current_streak || 0) + 'x</span></div></div>');
+          html.push('<div class="panel-title-row" style="margin-bottom: 0;"><span class="child-name">' + escapeHtml(prof.display_name) + ' – Wochen-Plan (' + escapeHtml(rangeLabel) + ')</span><span class="side-section-sub">Stand: ' + (prof.savings_points_balance > 0 ? '+' : '') + prof.savings_points_balance + ' Pkt. · Streak ' + (prof.current_streak || 0) + 'x</span></div></div>');
           html.push('<div class="week-row">');
           for (j = 0; j < days.length; j++) {
             day = days[j];
-            html.push('<div class="week-cell' + (day.num === todayDow ? ' is-today' : '') + (j === days.length - 1 ? ' week-cell-last' : '') + '">');
-            html.push('<div class="week-day-head">' + day.label + (day.num === todayDow ? ' (Heute)' : '') + '</div>');
+            dayIso = weekDates[j];
+            isToday = (dayIso === todayIso);
+            html.push('<div class="week-cell' + (isToday ? ' is-today' : '') + (j === days.length - 1 ? ' week-cell-last' : '') + '">');
+            html.push('<div class="week-day-head">' + day.label + ' ' + formatShortGermanDate(dayIso) + (isToday ? ' (Heute)' : '') + '</div>');
             count = 0;
             for (k = 0; k < state.tasks.length; k++) {
               t = state.tasks[k];
               if (t.profile_id !== prof.id) continue;
-              if (!t.due_weekdays || t.due_weekdays.length === 0 || arrayContains(t.due_weekdays, day.num)) {
+              if (isTaskDueOnDate(t, dayIso)) {
                 count += 1;
-                html.push('<div class="week-chip"><div>' + escapeHtml(t.title) + '</div><div class="week-chip-sub">+' + t.reward_savings_points + ' Pkt.</div></div>');
+                intervalTag = formatIntervalBadge(t.interval_weeks, true);
+                html.push('<div class="week-chip"><div>' + escapeHtml(t.title) + '</div><div class="week-chip-sub">+' + t.reward_savings_points + ' Pkt.' + (intervalTag ? (' · ' + escapeHtml(intervalTag)) : '') + '</div></div>');
               }
             }
             if (count === 0) html.push('<div class="side-section-sub">Frei</div>');
@@ -2783,7 +2915,8 @@
               cur.getAttribute('data-claim-task-id') ||
               cur.getAttribute('data-release-run-id') ||
               cur.getAttribute('data-req-milestone-id') ||
-              cur.getAttribute('data-cancel-req-id'))
+              cur.getAttribute('data-cancel-req-id') ||
+              cur.getAttribute('data-week-offset') !== null)
           ) {
             return cur;
           }
@@ -2798,6 +2931,13 @@
         var btn = findActionButton(target);
         if (!btn || btn.disabled) return;
 
+        var weekOff = btn.getAttribute('data-week-offset');
+        if (weekOff !== null && weekOff !== undefined && weekOff !== '') {
+          state.weekOffset = Number(weekOff) === 1 ? 1 : 0;
+          lastRenderSigs.week = '';
+          renderWeekRadar();
+          return;
+        }
         var reqMilestoneId = btn.getAttribute('data-req-milestone-id');
         if (reqMilestoneId) {
           handleRequestReward(btn.getAttribute('data-req-profile-id'), reqMilestoneId);
@@ -2835,9 +2975,11 @@
       function bindEvents() {
         var mainEl = byId('kiosk-main');
         var parentsEl = byId('kiosk-parents');
+        var weekEl = byId('week-content');
         var rewardsEl = byId('kiosk-rewards');
         if (mainEl) mainEl.onclick = handleContainerClick;
         if (parentsEl) parentsEl.onclick = handleContainerClick;
+        if (weekEl) weekEl.onclick = handleContainerClick;
         if (rewardsEl) rewardsEl.onclick = handleContainerClick;
 
         var btnFocus = byId('btn-view-focus');

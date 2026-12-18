@@ -14,6 +14,12 @@ import type {
   TaskInput,
   TaskRun
 } from '../types/homeops';
+import {
+  getIsoWeekMondayIso,
+  getIsoWeekdayUtc,
+  isTaskDueOnDate,
+  shiftIsoDateUtc
+} from './task-schedule';
 
 const STORAGE_KEY = 'homeops_household_demo_v3';
 
@@ -44,15 +50,11 @@ export function getLocalIsoDate(date = new Date()): string {
 }
 
 export function shiftIsoDate(isoDate: string, deltaDays: number): string {
-  const [y, m, d] = isoDate.split('-').map(Number);
-  return getLocalIsoDate(new Date(y, m - 1, d + deltaDays));
+  return shiftIsoDateUtc(isoDate, deltaDays);
 }
 
 export function getIsoWeekdayFromIsoDate(isoDate: string): number {
-  const [y, m, d] = isoDate.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  const day = dt.getDay();
-  return day === 0 ? 7 : day;
+  return getIsoWeekdayUtc(isoDate);
 }
 
 function buildInitialDemoState(today: string): DemoState {
@@ -61,6 +63,8 @@ function buildInitialDemoState(today: string): DemoState {
   const jacobId = '22222222-2222-4222-8222-222222222222';
   const mamaId = '33333333-3333-4333-8333-333333333301';
   const papaId = '33333333-3333-4333-8333-333333333302';
+
+  const todayMonday = getIsoWeekMondayIso(today);
 
   const tasks: Task[] = [
     // Helene (15)
@@ -72,6 +76,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Küche',
       approval_mode: 'parent_approval',
       due_weekdays: [1, 2, 3, 4, 5, 6, 7],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 20,
       reward_savings_points: 5,
       penalty_points: 5,
@@ -87,6 +93,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Zimmer',
       approval_mode: 'trust_auto',
       due_weekdays: [1, 2, 3, 4, 5, 6, 7],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 15,
       reward_savings_points: 4,
       penalty_points: 4,
@@ -102,6 +110,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Haushalt',
       approval_mode: 'trust_auto',
       due_weekdays: [1, 2, 3, 4, 5, 6, 7],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 15,
       reward_savings_points: 4,
       penalty_points: 4,
@@ -118,6 +128,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Haushalt',
       approval_mode: 'parent_approval',
       due_weekdays: [1, 2, 3, 4, 5, 6, 7],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 20,
       reward_savings_points: 5,
       penalty_points: 5,
@@ -133,6 +145,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Zimmer',
       approval_mode: 'parent_approval',
       due_weekdays: [1, 2, 3, 4, 5, 6, 7],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 15,
       reward_savings_points: 4,
       penalty_points: 5,
@@ -148,6 +162,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Küche',
       approval_mode: 'trust_auto',
       due_weekdays: [1, 2, 3, 4, 5, 6, 7],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 15,
       reward_savings_points: 4,
       penalty_points: 4,
@@ -164,6 +180,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Wäsche',
       approval_mode: 'trust_auto',
       due_weekdays: [1, 2, 3, 4, 5, 6, 7],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 0,
       reward_savings_points: 6,
       penalty_points: 0,
@@ -179,6 +197,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Küche',
       approval_mode: 'trust_auto',
       due_weekdays: [1, 2, 3, 4, 5, 6, 7],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 0,
       reward_savings_points: 5,
       penalty_points: 0,
@@ -195,6 +215,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Küche',
       approval_mode: 'trust_auto',
       due_weekdays: [1, 2, 3, 4, 5, 6, 7],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 0,
       reward_savings_points: 6,
       penalty_points: 0,
@@ -210,6 +232,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Bad',
       approval_mode: 'trust_auto',
       due_weekdays: [1, 2, 3, 4, 5, 6, 7],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 0,
       reward_savings_points: 5,
       penalty_points: 0,
@@ -226,6 +250,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Bonus-Börse',
       approval_mode: 'parent_approval',
       due_weekdays: [],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 20,
       reward_savings_points: 8,
       penalty_points: 0,
@@ -241,6 +267,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Bonus-Börse',
       approval_mode: 'trust_auto',
       due_weekdays: [],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 15,
       reward_savings_points: 6,
       penalty_points: 0,
@@ -256,6 +284,8 @@ function buildInitialDemoState(today: string): DemoState {
       category: 'Bonus-Börse',
       approval_mode: 'trust_auto',
       due_weekdays: [],
+      interval_weeks: 1,
+      anchor_date: todayMonday,
       reward_gaming_minutes: 10,
       reward_savings_points: 5,
       penalty_points: 0,
@@ -678,6 +708,11 @@ function loadDemoState(runDate: string): DemoState {
       if (!Array.isArray(parsed.rewardRequests)) {
         parsed.rewardRequests = [];
       }
+      parsed.tasks = (parsed.tasks ?? []).map((t) => ({
+        ...t,
+        interval_weeks: Math.max(1, Math.floor(Number(t.interval_weeks) || 1)),
+        anchor_date: (t.anchor_date || '').trim() || getIsoWeekMondayIso(runDate)
+      }));
       parsed.milestones = (parsed.milestones ?? []).map((m) => ({
         ...m,
         profile_id: m.profile_id ?? null,
@@ -708,12 +743,10 @@ function saveDemoState(state: DemoState): void {
 }
 
 function ensureRunsInState(state: DemoState, runDate: string): void {
-  const dow = getIsoWeekdayFromIsoDate(runDate);
   let changed = false;
   for (const task of state.tasks) {
     if (!task.is_active || !task.profile_id) continue;
-    const isDue = task.due_weekdays.length === 0 || task.due_weekdays.includes(dow);
-    if (!isDue) continue;
+    if (!isTaskDueOnDate(task, runDate)) continue;
     const exists = state.taskRuns.some((r) => r.task_id === task.id && r.run_date === runDate);
     if (!exists) {
       state.taskRuns.push({
@@ -1115,6 +1148,11 @@ export const demoStore = {
 
   upsertTask(input: TaskInput, runDate: string): Task {
     const state = loadDemoState(runDate);
+    const isPoolOrFlexible = input.profile_id === null || input.due_weekdays.length === 0;
+    const normalizedInterval = isPoolOrFlexible
+      ? 1
+      : Math.max(1, Math.floor(Number(input.interval_weeks) || 1));
+    const normalizedAnchor = (input.anchor_date || '').trim() || getIsoWeekMondayIso(runDate);
     let task: Task;
     if (input.id) {
       const existing = state.tasks.find((t) => t.id === input.id);
@@ -1126,6 +1164,8 @@ export const demoStore = {
         category: input.category,
         approval_mode: input.approval_mode,
         due_weekdays: input.due_weekdays,
+        interval_weeks: normalizedInterval,
+        anchor_date: normalizedAnchor,
         reward_gaming_minutes: input.reward_gaming_minutes,
         reward_savings_points: input.reward_savings_points,
         penalty_points: input.penalty_points,
@@ -1143,6 +1183,8 @@ export const demoStore = {
         category: input.category,
         approval_mode: input.approval_mode,
         due_weekdays: input.due_weekdays,
+        interval_weeks: normalizedInterval,
+        anchor_date: normalizedAnchor,
         reward_gaming_minutes: input.reward_gaming_minutes,
         reward_savings_points: input.reward_savings_points,
         penalty_points: input.penalty_points,
