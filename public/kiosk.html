@@ -1101,6 +1101,112 @@
       border-color: #991b1b;
     }
 
+    /* Ansicht 5: Familien-Regeln (Safari 12 kompatibel, ohne flex gap) */
+    .kiosk-rules-view {
+      width: 100%;
+      height: 100%;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 2px 2px 10px 2px;
+    }
+
+    .rules-grid {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+    }
+
+    .rule-card {
+      width: 49%;
+      margin-right: 2%;
+      margin-bottom: 10px;
+      background-color: #111a2e;
+      border: 1px solid #22304d;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .rule-card-right {
+      margin-right: 0;
+    }
+
+    .rule-card-head {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .rule-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .rule-text {
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.4;
+      margin: 0 0 6px 0;
+    }
+
+    .rule-box {
+      background-color: #0e1629;
+      border: 1px solid #22304d;
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 11px;
+      color: #cbd5e1;
+      margin-bottom: 5px;
+      line-height: 1.38;
+    }
+
+    .rule-box-ok {
+      background-color: #072c24;
+      border-color: #059669;
+      color: #a7f3d0;
+    }
+
+    .rule-box-goal {
+      border-color: #92400e;
+    }
+
+    .rule-tags {
+      margin-top: 4px;
+    }
+
+    .rule-tag {
+      display: inline-block;
+      padding: 3px 7px;
+      margin-right: 5px;
+      margin-bottom: 5px;
+      border-radius: 999px;
+      background-color: #0e1629;
+      border: 1px solid #2a3b5f;
+      color: #e2e8f0;
+      font-size: 11px;
+    }
+
+    .rule-esc-row {
+      background-color: #0e1629;
+      border: 1px solid #22304d;
+      border-radius: 7px;
+      padding: 5px 8px;
+      margin-bottom: 5px;
+      font-size: 11px;
+      color: #e2e8f0;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+    }
+
     .empty-note {
       font-size: 13px;
       color: #64748b;
@@ -1203,6 +1309,10 @@
         -webkit-flex-wrap: wrap;
         flex-wrap: wrap;
       }
+      .rule-card {
+        width: 100%;
+        margin-right: 0;
+      }
     }
   </style>
 </head>
@@ -1217,6 +1327,7 @@
           <button type="button" id="btn-view-parents" class="mode-btn">Eltern &amp; Team</button>
           <button type="button" id="btn-view-week" class="mode-btn">Wochen-Plan</button>
           <button type="button" id="btn-view-rewards" class="mode-btn">Prämien</button>
+          <button type="button" id="btn-view-rules" class="mode-btn">Regeln</button>
         </div>
       </div>
       <div class="header-center">
@@ -1293,6 +1404,11 @@
     <div id="kiosk-rewards" class="kiosk-main" style="display: none;">
       <div id="rewards-content" style="width:100%;height:100%;display:-webkit-flex;display:flex;"></div>
     </div>
+
+    <!-- ANSICHT 5: FAMILIEN-REGELN -->
+    <div id="kiosk-rules" class="kiosk-main" style="display: none;">
+      <div id="rules-content" class="kiosk-rules-view"></div>
+    </div>
   </div>
 
   <div id="kiosk-toast" class="kiosk-toast"></div>
@@ -1365,7 +1481,8 @@
         pool: '',
         milestones: '',
         week: '',
-        rewards: ''
+        rewards: '',
+        rules: ''
       };
 
       function byId(id) { return document.getElementById(id); }
@@ -1520,8 +1637,8 @@
       }
 
       function applyViewMode() {
-        var views = ['kiosk-main', 'kiosk-parents', 'kiosk-week', 'kiosk-rewards'];
-        var btns = ['btn-view-focus', 'btn-view-parents', 'btn-view-week', 'btn-view-rewards'];
+        var views = ['kiosk-main', 'kiosk-parents', 'kiosk-week', 'kiosk-rewards', 'kiosk-rules'];
+        var btns = ['btn-view-focus', 'btn-view-parents', 'btn-view-week', 'btn-view-rewards', 'btn-view-rules'];
         var i, el, b;
         for (i = 0; i < views.length; i++) {
           el = byId(views[i]);
@@ -1550,6 +1667,12 @@
           if (el) { el.style.display = '-webkit-flex'; el.style.display = 'flex'; }
           if (b) b.className = 'mode-btn is-active';
           renderRewardsView();
+        } else if (state.viewMode === 'rules') {
+          el = byId('kiosk-rules');
+          b = byId('btn-view-rules');
+          if (el) { el.style.display = '-webkit-flex'; el.style.display = 'flex'; }
+          if (b) b.className = 'mode-btn is-active';
+          renderRulesView();
         } else {
           el = byId('kiosk-main');
           b = byId('btn-view-focus');
@@ -2860,6 +2983,84 @@
         }
       }
 
+      function renderRulesView() {
+        var el = byId('rules-content');
+        if (!el) return;
+
+        var team = computeTeamWeekStats();
+        var html = [];
+        var i, ms, mins, scoped, rule;
+
+        html.push('<div class="rules-grid">');
+
+        // 1. Aufgaben & Rhythmus
+        html.push('<div class="rule-card" style="border-top: 3px solid #38bdf8;">');
+        html.push('<div class="rule-card-head"><span class="rule-title">1. Aufgaben &amp; Rhythmus</span><span class="badge badge-open">Alltag</span></div>');
+        html.push('<p class="rule-text">Pflichtaufgaben Schritt für Schritt abhaken und einreichen – Punkte &amp; Spielzeit werden nach Eltern-Freigabe (oder bei Direkt-Aufgaben sofort) gutgeschrieben.</p>');
+        html.push('<div class="rule-box"><strong>Mehrwöchige Aufgaben</strong> (z. B. alle 2 Wochen) erscheinen automatisch nur in ihrer fälligen Woche. Im <strong>Wochen-Plan</strong> siehst du unter „Diese / Nächste Woche“ immer vorab, was dran ist.</div>');
+        html.push('</div>');
+
+        // 2. Bonus-Boerse (Null Risiko)
+        html.push('<div class="rule-card rule-card-right" style="border-top: 3px solid #34d399;">');
+        html.push('<div class="rule-card-head"><span class="rule-title">2. Bonus-Börse (Null Risiko)</span><span class="badge badge-approved">Kein Minus</span></div>');
+        html.push('<p class="rule-text">Freiwillige Zusatzaufgaben für alle – ideal für Extra-Spielzeit, schnellere Prämien oder ein Punkte-Polster.</p>');
+        html.push('<div class="rule-box">Zählen voll fürs <strong>Familien-Wochenziel</strong>, lösen <strong>nie Minus-Punkte</strong> aus und können solange sie offen sind ohne Strafe wieder über „Zurück in Bonus-Börse“ freigegeben werden.</div>');
+        html.push('</div>');
+
+        // 3. Familien-Wochenziel & Streaks
+        html.push('<div class="rule-card" style="border-top: 3px solid #fbbf24;">');
+        html.push('<div class="rule-card-head"><span class="rule-title">3. Familien-Wochenziel &amp; Streaks</span><span class="badge badge-pending">' + team.totalPts + ' / ' + team.goal + ' Pkt. (' + team.pct + '%)</span></div>');
+        html.push('<div class="rule-box rule-box-goal"><strong>Aktuelles Wochenziel:</strong> ' + escapeHtml(state.weeklyGoalReward) + ' (' + team.goal + ' Team-Punkte)</div>');
+        html.push('<p class="rule-text" style="margin-bottom: 0;">Alle vier (Helene, Jacob, Mama &amp; Papa) zahlen gemeinsam ein. Regelmäßiges Erledigen baut deinen <strong>Streak</strong> aus und bringt dich im Rang weiter.</p>');
+        html.push('</div>');
+
+        // 4. Spielzeit & Praemien
+        html.push('<div class="rule-card rule-card-right" style="border-top: 3px solid #34d399;">');
+        html.push('<div class="rule-card-head"><span class="rule-title">4. Spielzeit &amp; Prämien</span><span class="badge badge-approved">Minuten sicher</span></div>');
+        html.push('<p class="rule-text">Verdiente <strong>Spielminuten</strong> gehen <strong>nie ins Minus</strong> und werden durch verpasste Aufgaben nicht gekürzt. <strong>Sparpunkte</strong> kannst du im Tab <strong>Prämien</strong> ohne PIN anfragen.</p>');
+        if (state.milestones.length > 0) {
+          html.push('<div class="rule-tags">');
+          for (i = 0; i < state.milestones.length; i++) {
+            ms = state.milestones[i];
+            mins = Number(ms.reward_gaming_minutes) || 0;
+            scoped = ms.profile_id ? findProfileById(ms.profile_id) : null;
+            html.push('<span class="rule-tag"><strong>' + ms.points_required + ' Pkt.</strong> · ' + escapeHtml(ms.title) + (mins > 0 ? (' (+' + mins + 'm)') : '') + (scoped ? (' · ' + escapeHtml(scoped.display_name)) : '') + '</span>');
+          }
+          html.push('</div>');
+        }
+        html.push('</div>');
+
+        // 5. Fair-Play: Wann gibt es Minus-Punkte?
+        html.push('<div class="rule-card" style="border-top: 3px solid #f59e0b;">');
+        html.push('<div class="rule-card-head"><span class="rule-title">5. Fair-Play: Wann gibt es Minus-Punkte?</span><span class="badge badge-pending">00:00 Uhr</span></div>');
+        html.push('<div class="rule-box">Nur für <strong>offene Pflichtaufgaben nach 00:00 Uhr Ortszeit</strong> (sowie nach Ablehnung ohne Nachbesserung). Es sinken nur die <strong>Sparpunkte</strong> und der Streak startet bei 0 (Bestwert &amp; Spielminuten bleiben).</div>');
+        html.push('<div class="rule-box rule-box-ok" style="margin-bottom: 0;"><strong>Rechtzeitig eingereicht = sicher:</strong> Aufgaben im Status „Wartet auf Freigabe“ werden <strong>nie</strong> bestraft.</div>');
+        html.push('</div>');
+
+        // 6. Minus-Stufen & Weg zurueck
+        html.push('<div class="rule-card rule-card-right" style="border-top: 3px solid #f87171;">');
+        html.push('<div class="rule-card-head"><span class="rule-title">6. Minus-Stufen &amp; Weg zurück</span><span class="badge badge-open">' + state.escalationRules.length + ' Stufen</span></div>');
+        if (state.escalationRules.length === 0) {
+          html.push('<div class="rule-box">Aktuell sind keine Minus-Stufen aktiv.</div>');
+        } else {
+          for (i = 0; i < state.escalationRules.length; i++) {
+            rule = state.escalationRules[i];
+            scoped = rule.profile_id ? findProfileById(rule.profile_id) : null;
+            html.push('<div class="rule-esc-row"><span><strong>&le; ' + rule.threshold_points + ' Pkt.</strong> · ' + escapeHtml(rule.affected_target) + (rule.blocks_gaming ? ' (sperrt Timer)' : '') + '</span><span class="badge badge-open">' + (scoped ? ('Nur ' + escapeHtml(scoped.display_name)) : 'Alle Kinder') + '</span></div>');
+          }
+        }
+        html.push('<div class="rule-box rule-box-ok" style="margin-bottom: 0;"><strong>Weg zurück ins Plus:</strong> Sobald dein Punktestand durch erledigte Aufgaben wieder über der Grenze liegt, wird die Stufe sofort automatisch aufgehoben.</div>');
+        html.push('</div>');
+
+        html.push('</div>');
+
+        var outHtml = html.join('');
+        if (lastRenderSigs.rules !== outHtml) {
+          lastRenderSigs.rules = outHtml;
+          el.innerHTML = outHtml;
+        }
+      }
+
       function renderAll(force) {
         if (force) {
           lastRenderSigs.priority = '';
@@ -2872,6 +3073,7 @@
           lastRenderSigs.milestones = '';
           lastRenderSigs.week = '';
           lastRenderSigs.rewards = '';
+          lastRenderSigs.rules = '';
         }
 
         var helene = null;
@@ -2894,6 +3096,7 @@
         if (state.viewMode === 'parents') renderParentColumns();
         if (state.viewMode === 'week') renderWeekRadar();
         if (state.viewMode === 'rewards') renderRewardsView();
+        if (state.viewMode === 'rules') renderRulesView();
       }
 
       function updateClock() {
@@ -2990,6 +3193,8 @@
         if (btnWeek) btnWeek.onclick = function () { state.viewMode = 'week'; applyViewMode(); };
         var btnRewards = byId('btn-view-rewards');
         if (btnRewards) btnRewards.onclick = function () { state.viewMode = 'rewards'; applyViewMode(); };
+        var btnRules = byId('btn-view-rules');
+        if (btnRules) btnRules.onclick = function () { state.viewMode = 'rules'; applyViewMode(); };
 
         var btnNight = byId('btn-night');
         if (btnNight) {

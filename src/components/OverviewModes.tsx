@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, CalendarDays, CheckCircle2, Clock, Focus, ShieldAlert } from 'lucide-react';
+import { Award, BookOpen, CalendarDays, CheckCircle2, Clock, Focus, ShieldAlert } from 'lucide-react';
 import type { DashboardData, Profile, RewardMilestone } from '../types/homeops';
 import {
   buildTasksWithRunsForProfile,
@@ -14,8 +14,9 @@ import {
 import { TeamAndPoolPanel } from './TeamAndPoolPanel';
 import { MilestoneLadder } from './MilestoneLadder';
 import { EscalationPanel } from './EscalationPanel';
+import { RulesView } from './RulesView';
 
-export type OverviewMode = 'focus' | 'week' | 'rewards';
+export type OverviewMode = 'focus' | 'week' | 'rewards' | 'rules';
 
 interface OverviewModesProps {
   data: DashboardData;
@@ -94,6 +95,15 @@ export function OverviewModes({
             onClick={() => onModeChange('rewards')}
           >
             <Award size={15} /> Prämien & Eskalationen
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'rules'}
+            className={`mode-pill-btn ${mode === 'rules' ? 'active' : ''}`}
+            onClick={() => onModeChange('rules')}
+          >
+            <BookOpen size={15} /> Regeln
           </button>
         </div>
 
@@ -489,6 +499,8 @@ export function OverviewModes({
           </div>
         </div>
       )}
+      {/* MODUS 4: FAMILIEN-REGELN */}
+      {mode === 'rules' && <RulesView data={data} />}
     </div>
   );
 }
